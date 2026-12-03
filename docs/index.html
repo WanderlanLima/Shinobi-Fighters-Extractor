@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16161d">
-<title>Sprite Player</title>
+<title>Shinobi Hub</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
@@ -13,12 +13,88 @@
 <body>
 <header id="topo">
   <button id="voltar" class="icone" hidden aria-label="Voltar">&#8592;</button>
-  <h1 id="titulo">Personagens</h1>
-  <button id="btnOutros" class="texto">Outras imagens</button>
+  <h1 id="titulo">Shinobi Hub</h1>
+  <span id="luz" class="luz" title="Conexão com o Termux"></span>
 </header>
 
-<!-- Tela 1: lista -->
-<main id="telaLista" class="tela">
+<!-- ===================== INÍCIO ===================== -->
+<main id="telaInicio" class="tela">
+  <div id="avisoOffline" class="cartao alerta" hidden>
+    <b>O hub não está ligado no Termux.</b>
+    <p>1. Abra o Termux e rode <code>naruto-hub</code> (deixe aberto).<br>
+       2. Se o Chrome pedir acesso à rede local, toque em <b>Permitir</b>.<br>
+       3. Toque em <b>Tentar de novo</b>.</p>
+    <button class="texto" id="btnReconectar">Tentar de novo</button>
+    <p class="dica">Endereço do hub: <span id="endServidor"></span></p>
+  </div>
+
+  <div class="painel">
+    <div class="cartao num"><span id="stPers">–</span><small>personagens</small></div>
+    <div class="cartao num"><span id="stAnim">–</span><small>com animação</small></div>
+    <div class="cartao num"><span id="stOutras">–</span><small>outras imagens</small></div>
+    <div class="cartao num"><span id="stLivre">–</span><small>espaço livre</small></div>
+  </div>
+  <p class="dica" id="stGerado"></p>
+
+  <div id="cartaoExtraindo" class="cartao" hidden>
+    <b>Extração em andamento…</b>
+    <div class="barra"><div id="miniBarra"></div></div>
+    <p class="dica" id="miniTxt"></p>
+    <a href="#extrair" class="texto">Acompanhar</a>
+  </div>
+
+  <div class="atalhos">
+    <a href="#extrair" class="atalho"><span>⚙️</span><b>Extrair</b><small>Tirar sprites do APK</small></a>
+    <a href="#personagens" class="atalho"><span>🥷</span><b>Personagens</b><small>Animações e player</small></a>
+    <a href="#outros" class="atalho"><span>🖼️</span><b>Imagens</b><small>Menus, efeitos…</small></a>
+    <a href="#ajuda" class="atalho"><span>❓</span><b>Ajuda</b><small>Como usar</small></a>
+  </div>
+</main>
+
+<!-- ===================== EXTRAIR ===================== -->
+<main id="telaExtrair" class="tela" hidden>
+  <section class="cartao">
+    <h2>1. De onde ler</h2>
+    <p class="dica">APKs do jogo ou pastas com os arquivos baixados pelo jogo.</p>
+    <ul id="listaFontes" class="fontes"></ul>
+    <button class="texto" id="btnAddFonte">+ Adicionar pasta ou APK</button>
+  </section>
+
+  <section class="cartao">
+    <h2>2. O que extrair</h2>
+    <label class="opcao"><input type="checkbox" checked disabled> <span><b>Personagens</b> – animações, golpes, habilidades e retratos</span></label>
+    <label class="opcao"><input type="checkbox" id="opTudo"> <span><b>Todas as outras imagens</b> – menus, efeitos, ícones. <em>Demora e ocupa vários GB.</em></span></label>
+    <label class="opcao"><input type="checkbox" id="opWebp"> <span><b>WebP animado</b> – cada animação também vira um arquivo animado, fácil de compartilhar</span></label>
+    <label class="opcao"><input type="checkbox" id="opRefazer"> <span><b>Refazer</b> – extrair de novo o que já foi extraído</span></label>
+    <details class="avancado">
+      <summary>Opções avançadas</summary>
+      <div class="linha"><label>Só estes IDs</label><input id="opSo" placeholder="ex: 90022, 52306"></div>
+      <div class="linha"><label>FPS base</label><input id="opFps" type="number" min="1" max="120" value="30"></div>
+      <div class="linha"><label>Núcleos</label><input id="opProc" type="number" min="1" max="8" value="3"></div>
+    </details>
+  </section>
+
+  <section class="cartao">
+    <h2>3. Extrair</h2>
+    <div class="controles-ext">
+      <button id="btnExtrair" class="grande-txt">▶ Começar extração</button>
+      <button id="btnParar" class="texto perigo" hidden>■ Parar</button>
+    </div>
+    <div id="progresso" hidden>
+      <p id="pgEtapa"><b></b></p>
+      <div class="barra"><div id="pgBarra"></div></div>
+      <p class="dica" id="pgTxt"></p>
+    </div>
+    <div id="pgFim" class="cartao ok" hidden></div>
+    <details id="registro">
+      <summary>Registro (detalhes técnicos)</summary>
+      <pre id="pgLog"></pre>
+    </details>
+  </section>
+</main>
+
+<!-- ===================== PERSONAGENS ===================== -->
+<main id="telaLista" class="tela" hidden>
   <div class="busca">
     <input id="busca" type="search" placeholder="Buscar por nome ou ID..." autocomplete="off">
     <select id="ordem" aria-label="Ordenar">
@@ -27,11 +103,11 @@
       <option value="anim">Mais animações</option>
     </select>
   </div>
+  <label class="chk filtro"><input id="soAnimados" type="checkbox"> só com animação</label>
   <p id="contagem" class="dica"></p>
   <div id="grade" class="grade"></div>
 </main>
 
-<!-- Tela 2: personagem -->
 <main id="telaPersonagem" class="tela" hidden>
   <div class="cabecalho-p">
     <input id="nomeEdit" placeholder="Dar um nome a este personagem" aria-label="Nome">
@@ -89,13 +165,83 @@
   </section>
 </main>
 
-<!-- Tela 3: outras imagens -->
+<!-- ===================== OUTRAS IMAGENS ===================== -->
 <main id="telaOutros" class="tela" hidden>
   <div class="busca"><input id="buscaOutros" type="search" placeholder="Filtrar pastas..."></div>
   <div id="listaOutros"></div>
 </main>
 
-<!-- Visualizador de imagem -->
+<!-- ===================== AJUDA ===================== -->
+<main id="telaAjuda" class="tela ajuda" hidden>
+  <section class="cartao">
+    <h2>Como funciona</h2>
+    <p>O <b>Termux</b> faz o trabalho pesado (abrir o APK, decifrar e converter as imagens). Este app é o painel de controle e o visualizador.</p>
+    <p>Sempre que for usar: abra o Termux, rode <code>naruto-hub</code> e deixe aberto.</p>
+  </section>
+  <section class="cartao">
+    <h2>Primeira extração</h2>
+    <ol>
+      <li>Coloque o APK do jogo em <code>Download/jogo</code>.</li>
+      <li>Vá em <b>Extrair</b> e toque em <b>Começar extração</b>.</li>
+      <li>Quando terminar, abra <b>Personagens</b>.</li>
+    </ol>
+  </section>
+  <section class="cartao">
+    <h2>Por que tem poucos personagens?</h2>
+    <p>O APK traz só alguns ninjas. O jogo baixa o resto depois de instalado, para a pasta <code>Android/data/com.tencent.KiHan</code>. O Android bloqueia essa pasta para outros apps, então é preciso copiá-la para <code>Download</code>:</p>
+    <ul>
+      <li><b>Com computador:</b> <code>adb pull /sdcard/Android/data/com.tencent.KiHan/files jogo_baixado</code> e copie para <code>Download/jogo_baixado</code>.</li>
+      <li><b>Só no celular:</b> instale o <b>Shizuku</b> e um gerenciador de arquivos compatível (MiXplorer, ZArchiver…) e copie a pasta.</li>
+    </ul>
+    <p>Depois, em <b>Extrair</b>, adicione a pasta <code>Download/jogo_baixado</code> e extraia de novo. Os que já foram feitos são pulados.</p>
+  </section>
+  <section class="cartao">
+    <h2>Dicas do player</h2>
+    <ul>
+      <li>Pinça ou botões + / − para zoom; toque duplo para ajustar.</li>
+      <li>⏮ ⏭ andam um quadro; a barra deixa escolher qualquer quadro.</li>
+      <li>Dê nomes aos personagens no campo do topo; o nome é salvo.</li>
+      <li>Os arquivos ficam em <code>Download/sprites</code> (abra pela galeria ou gerenciador de arquivos).</li>
+    </ul>
+  </section>
+  <section class="cartao">
+    <h2>Endereço do hub</h2>
+    <p class="dica">Só mude se tiver trocado a porta do <code>naruto-hub</code>.</p>
+    <div class="linha"><input id="cfgServidor" placeholder="http://localhost:8765/"><button class="texto" id="btnSalvarServidor">Salvar</button></div>
+  </section>
+  <p class="dica centro">Shinobi Hub · uso pessoal · <a href="https://github.com/WanderlanLima/Shinobi-Fighters-Extractor">código</a></p>
+</main>
+
+<!-- barra de navegação -->
+<nav id="navInferior">
+  <a href="#inicio" data-t="inicio"><span>🏠</span>Início</a>
+  <a href="#extrair" data-t="extrair"><span>⚙️</span>Extrair</a>
+  <a href="#personagens" data-t="personagens"><span>🥷</span>Personagens</a>
+  <a href="#outros" data-t="outros"><span>🖼️</span>Imagens</a>
+  <a href="#ajuda" data-t="ajuda"><span>❓</span>Ajuda</a>
+</nav>
+
+<!-- navegador de pastas -->
+<div id="navegador" class="modal" hidden>
+  <div class="modal-caixa">
+    <div class="modal-topo">
+      <button id="navSubir" class="icone" aria-label="Pasta acima">⬆</button>
+      <span id="navCaminho"></span>
+      <button id="navFechar" class="icone" aria-label="Fechar">✕</button>
+    </div>
+    <div class="atalhos-pasta">
+      <button class="texto" data-ir="/sdcard/Download">Download</button>
+      <button class="texto" data-ir="/sdcard">Armazenamento</button>
+    </div>
+    <p id="navErro" class="dica alerta-txt" hidden></p>
+    <ul id="navItens" class="nav-itens"></ul>
+    <div class="modal-rodape">
+      <button id="navUsar" class="grande-txt">Usar esta pasta</button>
+    </div>
+  </div>
+</div>
+
+<!-- visualizador de imagem -->
 <div id="visor" hidden>
   <div class="visor-topo">
     <span id="visorNome"></span>
@@ -111,6 +257,8 @@
     <button id="v1x" class="texto">1:1</button>
   </div>
 </div>
+
+<div id="aviso" class="toast" hidden></div>
 
 <script src="app.js"></script>
 </body>

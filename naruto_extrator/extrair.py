@@ -60,6 +60,15 @@ def fmt_tempo(seg):
     return f'{seg // 3600}h {seg % 3600 // 60:02d}min'
 
 
+MODO_JSON = bool(os.environ.get('NARUTO_JSON'))  # usado quando o hub controla o extrator
+
+
+def evento(**dados):
+    """No modo hub, manda uma linha JSON para a tela acompanhar."""
+    if MODO_JSON:
+        print('@@' + json.dumps(dados, ensure_ascii=False), flush=True)
+
+
 class Progresso:
     def __init__(self, total, titulo):
         self.total, self.titulo, self.ini, self.feito = max(total, 1), titulo, time.time(), 0
@@ -69,6 +78,10 @@ class Progresso:
         dec = time.time() - self.ini
         resta = dec / self.feito * (self.total - self.feito)
         pct = self.feito * 100 // self.total
+        if MODO_JSON:
+            evento(tipo='progresso', etapa=self.titulo.strip(), feito=self.feito, total=self.total,
+                   pct=pct, faltam=fmt_tempo(resta), item=extra[:40])
+            return
         barra = '#' * (pct // 5) + '-' * (20 - pct // 5)
         msg = f'\r  {self.titulo} [{barra}] {self.feito}/{self.total} ({pct}%) - faltam ~{fmt_tempo(resta)} {extra[:30]:<30}'
         sys.stdout.write(msg)
@@ -404,8 +417,9 @@ def main():
         print('\nATENCAO: o espaco livre acabou (< 300 MB) e parte da extracao foi pulada.')
     np_, no = gerar_biblioteca(a.saida)
     print(f'\nConcluido! {np_} personagens, {no} outras imagens em {a.saida}')
+    evento(tipo='fim', personagens=np_, outras=no, sem_espaco=sem_espaco)
     print(f'Para dar nomes aos personagens, edite {os.path.join(a.saida, "nomes.json")}')
-    print('Para ver tudo, rode:  naruto-player')
+    print('Para ver tudo, rode:  naruto-hub')
     return 0
 
 

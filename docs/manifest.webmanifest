@@ -1,7 +1,7 @@
 {
-  "name": "Sprite Player",
-  "short_name": "Sprites",
-  "description": "Visualizador de sprites e animações extraídos",
+  "name": "Shinobi Hub",
+  "short_name": "Shinobi Hub",
+  "description": "Extrator e visualizador de sprites e animações",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

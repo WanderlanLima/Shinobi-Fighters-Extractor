@@ -1,18 +1,22 @@
 'use strict';
-// Sprite Player – mostra o que o extrator salvou em /dados (= /sdcard/Download/sprites)
-// Aberto pelo naruto-player (localhost) os dados vem do mesmo endereco.
-// Aberto pelo GitHub Pages, busca no naruto-player rodando no celular.
+// Shinobi Hub – painel de controle do extrator + visualizador.
+// Aberto pelo naruto-hub (localhost): fala com o mesmo endereço.
+// Aberto pelo GitHub Pages: fala com o naruto-hub rodando no celular.
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const SERVIDOR = LOCAL ? '' : (localStorage.getItem('servidor') || 'http://localhost:8765/');
 const DADOS = SERVIDOR + 'dados/';
+const API = SERVIDOR + 'api/';
 const $ = (s) => document.querySelector(s);
 const VELOCIDADES = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+const TELAS = ['telaInicio', 'telaExtrair', 'telaLista', 'telaPersonagem', 'telaOutros', 'telaAjuda'];
 
 const estado = {
+  online: null, status: null, biblioteca: null,
   personagens: [], nomes: {}, atual: null, meta: null,
   anim: null, imgs: [], quadro: 0, tocando: false, loop: true,
-  vel: 1, zoom: 1, ajustado: true, fundo: 'xadrez', origem: false, suave: false,
+  vel: 1, zoom: 1, ajustado: true, origem: false, suave: false,
   ultimo: 0, acumulado: 0, carregando: 0,
+  extraindo: false, timerExt: 0,
 };
 
 // ------------------------------------------------------------ utilidades
@@ -20,61 +24,232 @@ const url = (pid, arq) => `${DADOS}personagens/${encodeURIComponent(pid)}/${arq.
 const nomeDe = (pid) => (estado.nomes[pid] || '').trim();
 const rotulo = (pid) => nomeDe(pid) || `Personagem ${pid}`;
 const bonito = (n) => n.replace(/_/g, ' ');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-async function json(caminho) {
-  const r = await fetch(caminho, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`${caminho}: ${r.status}`);
-  return r.json();
+async function json(caminho, opcoes) {
+  const r = await fetch(caminho, { cache: 'no-cache', ...opcoes });
+  const corpo = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(corpo.erro || `${caminho}: ${r.status}`);
+  return corpo;
+}
+const post = (rota, dados) => json(API + rota, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados || {}),
+});
+
+let avisoTimer = 0;
+function aviso(txt, ms = 3500) {
+  const a = $('#aviso');
+  a.textContent = txt;
+  a.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { a.hidden = true; }, ms);
 }
 
-function mostrar(tela) {
-  for (const t of ['telaLista', 'telaPersonagem', 'telaOutros']) $('#' + t).hidden = t !== tela;
-  $('#voltar').hidden = tela === 'telaLista';
-  $('#btnOutros').hidden = tela !== 'telaLista';
+function mostrar(tela, titulo, navAtivo) {
+  for (const t of TELAS) $('#' + t).hidden = t !== tela;
+  $('#voltar').hidden = tela !== 'telaPersonagem';
+  $('#titulo').textContent = titulo;
+  document.querySelectorAll('#navInferior a').forEach((a) => a.classList.toggle('ativo', a.dataset.t === navAtivo));
   if (tela !== 'telaPersonagem') pausar();
   window.scrollTo(0, 0);
 }
 
-// ------------------------------------------------------------ lista
-async function iniciar() {
+// ------------------------------------------------------------ conexão e status
+async function atualizarStatus() {
   try {
-    const bib = await json(DADOS + 'biblioteca.json');
-    estado.personagens = bib.personagens;
-    $('#contagem').dataset.gerado = bib.gerado || '';
+    estado.status = await json(API + 'status');
+    marcarOnline(true);
   } catch (e) {
-    $('#grade').innerHTML = LOCAL
-      ? '<p class="dica">Não achei <b>biblioteca.json</b>. Rode <b>naruto-extrair</b> primeiro.</p>'
-      : `<div class="dica"><p><b>Não consegui falar com o seu celular.</b></p>
-         <p>1. Abra o Termux e rode <b>naruto-player</b> (deixe aberto).<br>
-         2. Se o Chrome perguntar sobre acesso a dispositivos da rede local, toque em <b>Permitir</b>.<br>
-         3. Toque em <b>Tentar de novo</b>.</p>
-         <p><button class="texto" onclick="location.reload()">Tentar de novo</button></p>
-         <p>Endereço usado: ${SERVIDOR}</p></div>`;
+    marcarOnline(false);
     return;
   }
-  try { estado.nomes = await json(DADOS + 'nomes.json'); } catch (e) { estado.nomes = {}; }
-  desenharLista();
-  rotear();
+  const s = estado.status;
+  $('#stPers').textContent = s.personagens;
+  $('#stAnim').textContent = s.animados ?? 0;
+  $('#stOutras').textContent = s.outras ?? 0;
+  $('#stLivre').textContent = s.livre_gb + ' GB';
+  $('#stGerado').textContent = s.gerado ? `Última extração: ${s.gerado}` : 'Nada extraído ainda. Vá em Extrair.';
+  if (s.extraindo && !estado.extraindo) acompanharExtracao();
 }
 
+function marcarOnline(on) {
+  const mudou = estado.online !== on;
+  estado.online = on;
+  $('#luz').className = 'luz ' + (on ? 'on' : 'off');
+  $('#luz').title = on ? 'Conectado ao Termux' : 'Sem conexão com o Termux';
+  $('#avisoOffline').hidden = on;
+  if (mudou && on && !estado.biblioteca) carregarBiblioteca();
+}
+
+async function carregarBiblioteca() {
+  try {
+    estado.biblioteca = await json(DADOS + 'biblioteca.json');
+    estado.personagens = estado.biblioteca.personagens;
+  } catch (e) {
+    estado.biblioteca = null;
+    estado.personagens = [];
+  }
+  try { estado.nomes = await json(DADOS + 'nomes.json'); } catch (e) { estado.nomes = {}; }
+  if (!$('#telaLista').hidden) desenharLista();
+}
+
+// ------------------------------------------------------------ extração
+function fontes() {
+  try { return JSON.parse(localStorage.getItem('fontes')) || ['/sdcard/Download/jogo']; } catch (e) { return ['/sdcard/Download/jogo']; }
+}
+function salvarFontes(l) { localStorage.setItem('fontes', JSON.stringify(l)); desenharFontes(); }
+
+function desenharFontes() {
+  const ul = $('#listaFontes');
+  ul.innerHTML = '';
+  const l = fontes();
+  if (!l.length) ul.innerHTML = '<li><span class="dica">Nenhuma. Adicione uma pasta ou APK.</span></li>';
+  l.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${f.toLowerCase().endsWith('.apk') ? '📦' : '📁'} ${esc(f)}</span><button class="icone" aria-label="Remover">✕</button>`;
+    li.querySelector('button').onclick = () => { const n = fontes(); n.splice(i, 1); salvarFontes(n); };
+    ul.appendChild(li);
+  });
+}
+
+async function comecarExtracao() {
+  if (!estado.online) { aviso('Ligue o naruto-hub no Termux primeiro.'); return; }
+  const f = fontes();
+  if (!f.length) { aviso('Adicione pelo menos uma pasta ou APK.'); return; }
+  if ($('#opTudo').checked && estado.status && estado.status.livre_gb < 5 &&
+      !confirm(`Só há ${estado.status.livre_gb} GB livres. "Todas as outras imagens" pode ocupar vários GB. Continuar?`)) return;
+  const op = {
+    entradas: f, tudo: $('#opTudo').checked, webp: $('#opWebp').checked, refazer: $('#opRefazer').checked,
+    so: $('#opSo').value.split(/[\s,;]+/).filter(Boolean), fps: +$('#opFps').value || 30, processos: +$('#opProc').value || 3,
+  };
+  try {
+    await post('extrair', op);
+  } catch (e) { aviso('Não consegui começar: ' + e.message, 6000); return; }
+  $('#pgFim').hidden = true;
+  acompanharExtracao();
+}
+
+function acompanharExtracao() {
+  estado.extraindo = true;
+  clearTimeout(estado.timerExt);
+  const ciclo = async () => {
+    let e;
+    try { e = await json(API + 'extrair'); } catch (err) { estado.timerExt = setTimeout(ciclo, 3000); return; }
+    desenharProgresso(e);
+    if (e.rodando) estado.timerExt = setTimeout(ciclo, 1000);
+    else terminouExtracao(e);
+  };
+  ciclo();
+}
+
+function desenharProgresso(e) {
+  const rodando = !!e.rodando;
+  $('#btnExtrair').disabled = rodando;
+  $('#btnExtrair').textContent = rodando ? 'Extraindo…' : '▶ Começar extração';
+  $('#btnParar').hidden = !rodando;
+  $('#progresso').hidden = !rodando;
+  $('#cartaoExtraindo').hidden = !rodando;
+  const etapa = { 'indexando': 'Catalogando arquivos do jogo', 'retratos': 'Extraindo retratos',
+    'personagens': 'Extraindo personagens e animações', 'outras img': 'Extraindo outras imagens' }[e.etapa] || e.etapa || '';
+  const txt = e.total ? `${e.feito} de ${e.total} (${e.pct}%) · faltam ~${e.faltam}` : '';
+  $('#pgEtapa b').textContent = etapa;
+  $('#pgBarra').style.width = (e.pct || 0) + '%';
+  $('#pgTxt').textContent = txt;
+  $('#miniBarra').style.width = (e.pct || 0) + '%';
+  $('#miniTxt').textContent = etapa + (txt ? ' · ' + txt : '');
+  const log = $('#pgLog');
+  log.textContent = (e.log || []).join('\n');
+  log.scrollTop = log.scrollHeight;
+}
+
+async function terminouExtracao(e) {
+  const estava = estado.extraindo;
+  estado.extraindo = false;
+  desenharProgresso(e);
+  if (!estava || e.inicio === undefined) return;
+  const fim = $('#pgFim');
+  fim.hidden = false;
+  fim.className = 'cartao ' + (e.erro ? 'alerta' : 'ok');
+  if (e.parado) fim.innerHTML = '<b>Extração parada.</b><p>O que já foi extraído foi mantido. Na próxima vez ele continua de onde parou.</p>';
+  else if (e.erro) fim.innerHTML = `<b>Deu erro.</b><p>${esc(e.erro)}</p>`;
+  else {
+    const f = e.fim || {};
+    fim.innerHTML = `<b>Pronto!</b><p>${f.personagens ?? '?'} personagens e ${f.outras ?? 0} outras imagens.` +
+      `${f.sem_espaco ? ' <b>Atenção: o espaço acabou e parte foi pulada.</b>' : ''}</p>` +
+      '<a class="texto" href="#personagens">Ver personagens</a>';
+  }
+  outros = null;
+  await carregarBiblioteca();
+  atualizarStatus();
+}
+
+// ------------------------------------------------------------ navegador de pastas
+let navAtual = '/sdcard/Download';
+async function abrirNavegador(caminho) {
+  $('#navegador').hidden = false;
+  await navegarPara(caminho || navAtual);
+}
+async function navegarPara(caminho) {
+  let r;
+  try { r = await json(API + 'navegar?caminho=' + encodeURIComponent(caminho)); } catch (e) { aviso('Sem conexão com o Termux.'); return; }
+  navAtual = r.caminho;
+  $('#navCaminho').textContent = r.caminho;
+  $('#navSubir').disabled = !r.pai;
+  $('#navSubir').onclick = () => r.pai && navegarPara(r.pai);
+  $('#navErro').hidden = !r.erro;
+  $('#navErro').textContent = r.erro || '';
+  const ul = $('#navItens');
+  ul.innerHTML = '';
+  if (!r.erro && !r.itens.length) ul.innerHTML = '<li class="dica">Pasta vazia (sem subpastas nem APKs).</li>';
+  for (const it of r.itens) {
+    const li = document.createElement('li');
+    const cam = (r.caminho.endsWith('/') ? r.caminho : r.caminho + '/') + it.nome;
+    if (it.tipo === 'pasta') {
+      li.innerHTML = `<span>📁</span><span>${esc(it.nome)}</span>`;
+      li.onclick = () => navegarPara(cam);
+    } else {
+      li.className = 'apk';
+      li.innerHTML = `<span>📦</span><b>${esc(it.nome)}</b><small>${it.mb} MB · tocar para usar</small>`;
+      li.onclick = () => adicionarFonte(cam);
+    }
+    ul.appendChild(li);
+  }
+}
+function adicionarFonte(cam) {
+  const l = fontes();
+  if (!l.includes(cam)) l.push(cam);
+  salvarFontes(l);
+  $('#navegador').hidden = true;
+  aviso('Adicionado: ' + cam);
+}
+
+// ------------------------------------------------------------ lista de personagens
 function desenharLista() {
+  const grade = $('#grade');
+  if (!estado.biblioteca) {
+    $('#contagem').textContent = '';
+    grade.innerHTML = estado.online === false
+      ? '<p class="dica">Sem conexão com o Termux. Rode <b>naruto-hub</b>.</p>'
+      : '<p class="dica">Nada extraído ainda. <a href="#extrair">Ir para Extrair</a>.</p>';
+    return;
+  }
   const termo = $('#busca').value.trim().toLowerCase();
   const ordem = $('#ordem').value;
-  let lista = estado.personagens.filter((p) =>
-    !termo || p.id.toLowerCase().includes(termo) || nomeDe(p.id).toLowerCase().includes(termo));
+  const soAnim = $('#soAnimados').checked;
+  const lista = estado.personagens.filter((p) => (!soAnim || p.animacoes) &&
+    (!termo || p.id.toLowerCase().includes(termo) || nomeDe(p.id).toLowerCase().includes(termo)));
   lista.sort((a, b) => {
     if (ordem === 'nome') return rotulo(a.id).localeCompare(rotulo(b.id), 'pt');
     if (ordem === 'anim') return b.animacoes - a.animacoes;
     return a.id.localeCompare(b.id, 'pt', { numeric: true });
   });
   $('#contagem').textContent = `${lista.length} de ${estado.personagens.length} personagens`;
-  const grade = $('#grade');
   grade.innerHTML = '';
   const frag = document.createDocumentFragment();
   for (const p of lista) {
     const c = document.createElement('div');
     c.className = 'card';
-    c.innerHTML = `<div class="mini">${p.capa ? `<img loading="lazy" alt="">` : '—'}</div>
+    c.innerHTML = `<div class="mini">${p.capa ? '<img loading="lazy" alt="">' : '—'}</div>
       <div class="rot"><b></b><span>${p.animacoes} anim · ${p.imagens} img</span></div>`;
     if (p.capa) c.querySelector('img').src = url(p.id, p.capa);
     c.querySelector('b').textContent = rotulo(p.id);
@@ -86,9 +261,8 @@ function desenharLista() {
 
 // ------------------------------------------------------------ personagem
 async function abrirPersonagem(pid) {
-  mostrar('telaPersonagem');
+  mostrar('telaPersonagem', rotulo(pid), 'personagens');
   estado.atual = pid;
-  $('#titulo').textContent = rotulo(pid);
   $('#pid').textContent = 'ID: ' + pid;
   $('#nomeEdit').value = nomeDe(pid);
   try {
@@ -107,15 +281,16 @@ async function abrirPersonagem(pid) {
     sel.appendChild(o);
   });
   desenharImagens();
+  $('.abas [data-aba=anim]').disabled = !m.animacoes.length;
   if (m.animacoes.length) {
     trocarAba('anim');
     const idle = m.animacoes.findIndex((a) => /^idle/i.test(a.nome));
     sel.value = Math.max(0, idle);
     carregarAnim(+sel.value);
   } else {
+    estado.anim = null;
     trocarAba('imgs');
   }
-  $('.abas [data-aba=anim]').disabled = !m.animacoes.length;
 }
 
 function trocarAba(aba) {
@@ -156,6 +331,7 @@ function carregarAnim(i) {
   estado.ajustado = true;
   const pid = estado.atual, token = ++estado.carregando;
   $('#carregando').hidden = false;
+  $('#carregando').textContent = 'Carregando…';
   $('#barraQuadro').max = a.quadros.length - 1;
   let prontos = 0;
   estado.imgs = a.quadros.map((q) => {
@@ -178,6 +354,7 @@ function carregarAnim(i) {
 
 function redimensionar() {
   const r = canvas.getBoundingClientRect();
+  if (!r.width) return;
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.max(1, Math.round(r.width * dpr));
   canvas.height = Math.max(1, Math.round(r.height * dpr));
@@ -327,7 +504,7 @@ function abrirVisor(src, nome) {
   img.src = src;
   history.pushState({ visor: true }, '');
 }
-function fecharVisor() { $('#visor').hidden = true; $('#visorImg').src = ''; }
+function fecharVisor() { $('#visor').hidden = true; $('#visorImg').removeAttribute('src'); }
 function visorAplicar() {
   $('#visorImg').style.transform = `translate(${visor.x}px, ${visor.y}px) scale(${visor.z})`;
   $('#vZoom').textContent = Math.round(visor.z * 100) + '%';
@@ -367,7 +544,7 @@ function visorZoomEm(fator, cx, cy) {
     ptrs.set(e.pointerId, e); area.setPointerCapture(e.pointerId); ini = estadoIni();
     if (ptrs.size === 1) {
       const t = performance.now();
-      if (t - ultimoToque < 300) { visor.z < 1.5 ? visorZoomEm(2.5 / visor.z, ini.cx, ini.cy) : visorAjustar(); }
+      if (t - ultimoToque < 300) { if (visor.z < 1.5) visorZoomEm(2.5 / visor.z, ini.cx, ini.cy); else visorAjustar(); }
       ultimoToque = t;
     }
   });
@@ -395,8 +572,7 @@ function visorZoomEm(fator, cx, cy) {
 // ------------------------------------------------------------ outras imagens
 let outros = null;
 async function abrirOutros() {
-  mostrar('telaOutros');
-  $('#titulo').textContent = 'Outras imagens';
+  mostrar('telaOutros', 'Outras imagens', 'outros');
   if (!outros) {
     try { outros = (await json(DADOS + 'outros.json')).pastas; } catch (e) { outros = []; }
   }
@@ -406,11 +582,11 @@ function desenharOutros() {
   const termo = $('#buscaOutros').value.trim().toLowerCase();
   const box = $('#listaOutros');
   box.innerHTML = '';
-  const lista = outros.filter((p) => !termo || p.pasta.toLowerCase().includes(termo));
-  if (!outros.length) {
-    box.innerHTML = '<p class="dica">Nenhuma. Para extrair menus, efeitos etc. rode <b>naruto-extrair --tudo</b> (ocupa bastante espaço).</p>';
+  if (!outros || !outros.length) {
+    box.innerHTML = '<p class="dica">Nenhuma ainda. Em <a href="#extrair">Extrair</a>, marque <b>Todas as outras imagens</b> (ocupa bastante espaço).</p>';
     return;
   }
+  const lista = outros.filter((p) => !termo || p.pasta.toLowerCase().includes(termo));
   for (const p of lista.slice(0, 300)) {
     const d = document.createElement('details');
     d.className = 'pasta';
@@ -424,41 +600,56 @@ function desenharOutros() {
     });
     box.appendChild(d);
   }
+  if (lista.length > 300) box.insertAdjacentHTML('beforeend', '<p class="dica">Mostrando 300 pastas. Use o filtro.</p>');
 }
 
 // ------------------------------------------------------------ nomes
 let salvarTimer = 0;
-async function salvarNome() {
+function salvarNome() {
   const pid = estado.atual, nome = $('#nomeEdit').value.trim();
   estado.nomes[pid] = nome;
   $('#titulo').textContent = rotulo(pid);
   clearTimeout(salvarTimer);
-  salvarTimer = setTimeout(async () => {
-    try {
-      await fetch(SERVIDOR + 'api/nome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pid, nome }) });
-    } catch (e) { /* offline: fica só nesta sessão */ }
-  }, 400);
+  salvarTimer = setTimeout(() => { post('nome', { id: pid, nome }).catch(() => aviso('Nome não salvo: sem conexão.')); }, 500);
 }
 
 // ------------------------------------------------------------ navegação
 function rotear() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!$('#visor').hidden) fecharVisor();
+  $('#navegador').hidden = true;
   if (h.startsWith('p/')) abrirPersonagem(h.slice(2));
+  else if (h === 'extrair') { mostrar('telaExtrair', 'Extrair', 'extrair'); desenharFontes(); }
+  else if (h === 'personagens') { mostrar('telaLista', 'Personagens', 'personagens'); desenharLista(); }
   else if (h === 'outros') abrirOutros();
-  else { mostrar('telaLista'); $('#titulo').textContent = 'Personagens'; desenharLista(); }
+  else if (h === 'ajuda') { mostrar('telaAjuda', 'Ajuda', 'ajuda'); $('#cfgServidor').value = SERVIDOR || location.origin + '/'; }
+  else { mostrar('telaInicio', 'Shinobi Hub', 'inicio'); atualizarStatus(); }
 }
 window.addEventListener('hashchange', rotear);
 window.addEventListener('popstate', () => { if (!$('#visor').hidden) fecharVisor(); });
-window.addEventListener('resize', () => { if (!$('#abaAnim').hidden) redimensionar(); });
+window.addEventListener('resize', () => { if (!$('#abaAnim').hidden && !$('#telaPersonagem').hidden) redimensionar(); });
 
 // ------------------------------------------------------------ ligações
-$('#voltar').onclick = () => { location.hash = ''; };
-$('#btnOutros').onclick = () => { location.hash = '#outros'; };
+$('#voltar').onclick = () => { location.hash = '#personagens'; };
+$('#btnReconectar').onclick = async () => { await atualizarStatus(); if (estado.online) { aviso('Conectado!'); carregarBiblioteca(); } else aviso('Ainda sem conexão.'); };
+$('#endServidor').textContent = SERVIDOR || location.origin + '/';
 $('#busca').oninput = desenharLista;
 $('#ordem').onchange = desenharLista;
+$('#soAnimados').onchange = desenharLista;
 $('#buscaOutros').oninput = desenharOutros;
 $('#nomeEdit').oninput = salvarNome;
+$('#btnExtrair').onclick = comecarExtracao;
+$('#btnParar').onclick = async () => { if (confirm('Parar a extração? O que já foi feito fica salvo.')) { try { await post('extrair/parar'); } catch (e) { aviso(e.message); } } };
+$('#btnAddFonte').onclick = () => abrirNavegador();
+$('#navFechar').onclick = () => { $('#navegador').hidden = true; };
+$('#navUsar').onclick = () => adicionarFonte(navAtual);
+document.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => navegarPara(b.dataset.ir); });
+$('#btnSalvarServidor').onclick = () => {
+  const v = $('#cfgServidor').value.trim();
+  if (LOCAL) { aviso('Aberto pelo próprio hub: o endereço já é este.'); return; }
+  if (v) localStorage.setItem('servidor', v.endsWith('/') ? v : v + '/'); else localStorage.removeItem('servidor');
+  location.reload();
+};
 document.querySelectorAll('.abas button').forEach((b) => { b.onclick = () => trocarAba(b.dataset.aba); });
 $('#listaAnim').onchange = (e) => carregarAnim(+e.target.value);
 $('#btnPlay').onclick = () => (estado.tocando ? pausar() : tocar());
@@ -486,10 +677,17 @@ $('#vAjustar').onclick = visorAjustar;
 $('#v1x').onclick = () => { visor.z = 1; visorCentrar(); };
 document.addEventListener('keydown', (e) => {
   if ($('#telaPersonagem').hidden || e.target.tagName === 'INPUT') return;
-  if (e.key === ' ') { e.preventDefault(); estado.tocando ? pausar() : tocar(); }
+  if (e.key === ' ') { e.preventDefault(); if (estado.tocando) pausar(); else tocar(); }
   if (e.key === 'ArrowLeft') { pausar(); irPara(estado.quadro - 1); }
   if (e.key === 'ArrowRight') { pausar(); irPara(estado.quadro + 1); }
 });
 
+// verifica a conexão de tempos em tempos
+setInterval(() => { if (!document.hidden) atualizarStatus(); }, 8000);
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-iniciar();
+(async () => {
+  await atualizarStatus();
+  if (estado.online) await carregarBiblioteca();
+  rotear();
+})();

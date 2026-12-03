@@ -16,22 +16,34 @@ cd Shinobi-Fighters-Extractor
 sh instalar.sh
 ```
 
-O instalador cria um ambiente Python (`venv`), instala as dependências e cria dois comandos: `naruto-extrair` e `naruto-player`.
+O instalador cria um ambiente Python (`venv`), instala as dependências e cria o comando **`naruto-hub`** (e também `naruto-extrair`, para quem prefere o terminal).
 
-## Uso
+## Uso (pelo app)
 
 1. Coloque o(s) APK(s) do jogo em `/sdcard/Download/jogo`.
-2. Extraia:
+2. No Termux, rode:
    ```sh
-   naruto-extrair
+   naruto-hub
    ```
-   O resultado vai para `/sdcard/Download/sprites`. Ele mostra uma barra de progresso e pula o que já foi extraído.
-3. Abra o player:
-   ```sh
-   naruto-player
-   ```
-   Ele abre `http://localhost:8765` no navegador. Deixe a janela do terminal aberta enquanto usa.
-   Para instalar na tela inicial: no Chrome, menu ⋮ → **Adicionar à tela inicial / Instalar app**.
+   Deixe a janela aberta: o Termux faz o trabalho pesado e o app é o painel de controle.
+3. O **Shinobi Hub** abre no navegador (`http://localhost:8765` ou https://wanderlanlima.github.io/Shinobi-Fighters-Extractor/). Para instalar na tela inicial: Chrome → ⋮ → **Instalar app**.
+
+Tudo é feito dentro do app:
+
+| Aba | O que faz |
+|---|---|
+| **Início** | Status da conexão com o Termux, nº de personagens, espaço livre, extração em andamento |
+| **Extrair** | Escolher APKs/pastas (com navegador de arquivos), marcar opções, iniciar/parar e acompanhar a barra de progresso |
+| **Personagens** | Lista com busca e o player de animações |
+| **Imagens** | Menus, efeitos e ícones (se extraídos) |
+| **Ajuda** | Passo a passo, como copiar os arquivos baixados pelo jogo e configurações |
+
+## Uso (pelo terminal)
+
+```sh
+naruto-extrair            # extrai com as opções padrão
+naruto-extrair --ajuda    # mostra todas as opções
+```
 
 ### Opções do extrator
 
@@ -74,9 +86,9 @@ sprites/
 
 ## Player
 
-Duas formas de abrir (as duas precisam do `naruto-player` rodando no Termux, que é quem entrega as imagens):
+Duas formas de abrir (as duas precisam do `naruto-hub` rodando no Termux, que é quem entrega as imagens):
 
-- **Local:** `http://localhost:8765` (abre sozinho ao rodar `naruto-player`)
+- **Local:** `http://localhost:8765` (abre sozinho ao rodar `naruto-hub`)
 - **Online (GitHub Pages):** https://wanderlanlima.github.io/Shinobi-Fighters-Extractor/ — o site contém só o app; as imagens continuam no seu celular. Na primeira vez o Chrome pode pedir permissão para acessar dispositivos da rede local: toque em **Permitir**.
 
 - Lista de personagens com busca por nome ou ID
@@ -96,7 +108,7 @@ Duas formas de abrir (as duas precisam do `naruto-player` rodando no Termux, que
 naruto_extrator/khfs.py      decodificador dos bundles UnityKH*FS
 naruto_extrator/fontes.py    lê bundles direto do APK (sem descompactar) ou de pastas
 naruto_extrator/extrair.py   extrator (comando naruto-extrair)
-naruto_extrator/servidor.py  servidor local do player (comando naruto-player)
-docs/                        app web (PWA), publicado no GitHub Pages
+naruto_extrator/servidor.py  servidor do hub + API do extrator (comando naruto-hub)
+docs/                        app Shinobi Hub (PWA), publicado no GitHub Pages
 instalar.sh                  instalador
 ```

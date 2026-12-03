@@ -8,7 +8,7 @@ echo ">> Criando ambiente Python em $DIR/venv ..."
 python3 -m venv venv
 ./venv/bin/pip install -q --upgrade pip
 ./venv/bin/pip install -q -r requirements.txt
-for par in extrair:naruto_extrator.extrair player:naruto_extrator.servidor; do
+for par in extrair:naruto_extrator.extrair hub:naruto_extrator.servidor player:naruto_extrator.servidor; do
   nome=${par%%:*}; mod=${par#*:}
   cat > /usr/local/bin/naruto-$nome <<EOS
 #!/bin/sh
@@ -17,4 +17,4 @@ cd "$DIR" && exec "$DIR/venv/bin/python" -m $mod "\$@"
 EOS
   chmod +x /usr/local/bin/naruto-$nome
 done
-echo ">> Pronto! Comandos disponiveis: naruto-extrair  e  naruto-player"
+echo ">> Pronto! Rode:  naruto-hub   (abre o app com tudo: extrator + player)"

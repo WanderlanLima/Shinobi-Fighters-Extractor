@@ -1,5 +1,5 @@
 // Service worker: guarda o app para abrir rapido; imagens ja vistas ficam em cache.
-const VERSAO = 'sprite-player-v2';
+const VERSAO = 'shinobi-hub-v3';
 const APP = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'icones/icone-192.png', 'icones/icone-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
