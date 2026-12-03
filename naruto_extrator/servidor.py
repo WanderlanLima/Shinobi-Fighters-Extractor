@@ -10,7 +10,9 @@ import subprocess
 import sys
 import urllib.parse
 
-APP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'player')
+# Sites que podem pedir os dados ao servidor (alem do proprio localhost)
+ORIGENS_PERMITIDAS = {'https://wanderlanlima.github.io'}
+APP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'docs')
 
 
 def criar_handler(dados_dir):
@@ -27,12 +29,32 @@ def criar_handler(dados_dir):
                 return os.path.join(dados_dir, *partes[1:])
             return os.path.join(APP_DIR, *partes)
 
+        def _cors(self):
+            origem = self.headers.get('Origin')
+            if origem in ORIGENS_PERMITIDAS:
+                self.send_header('Access-Control-Allow-Origin', origem)
+                self.send_header('Vary', 'Origin')
+                self.send_header('Access-Control-Allow-Private-Network', 'true')
+                self.send_header('Access-Control-Allow-Local-Network', 'true')
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+            self.send_header('Access-Control-Max-Age', '600')
+            self.end_headers()
+
         def end_headers(self):
+            self._cors()
             if self.path.endswith(('.json', '.js', '.html', '/', 'sw.js', '.css')):
                 self.send_header('Cache-Control', 'no-cache')
             super().end_headers()
 
         def do_POST(self):
+            origem = self.headers.get('Origin')
+            if origem and origem not in ORIGENS_PERMITIDAS and not origem.startswith(('http://localhost', 'http://127.0.0.1')):
+                self.send_error(403)
+                return
             if self.path.rstrip('/') != '/api/nome':
                 self.send_error(404)
                 return

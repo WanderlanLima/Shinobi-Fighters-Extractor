@@ -74,6 +74,11 @@ sprites/
 
 ## Player
 
+Duas formas de abrir (as duas precisam do `naruto-player` rodando no Termux, que é quem entrega as imagens):
+
+- **Local:** `http://localhost:8765` (abre sozinho ao rodar `naruto-player`)
+- **Online (GitHub Pages):** https://wanderlanlima.github.io/Shinobi-Fighters-Extractor/ — o site contém só o app; as imagens continuam no seu celular. Na primeira vez o Chrome pode pedir permissão para acessar dispositivos da rede local: toque em **Permitir**.
+
 - Lista de personagens com busca por nome ou ID
 - Player de animação: tocar/pausar, velocidade (0,1x–4x), quadro a quadro, repetir, zoom (botões, pinça, toque duplo), fundos, marcação do ponto de origem e download do quadro
 - Visualizador de imagens com zoom e arraste
@@ -92,6 +97,6 @@ naruto_extrator/khfs.py      decodificador dos bundles UnityKH*FS
 naruto_extrator/fontes.py    lê bundles direto do APK (sem descompactar) ou de pastas
 naruto_extrator/extrair.py   extrator (comando naruto-extrair)
 naruto_extrator/servidor.py  servidor local do player (comando naruto-player)
-player/                      app web (PWA)
+docs/                        app web (PWA), publicado no GitHub Pages
 instalar.sh                  instalador
 ```

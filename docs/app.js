@@ -1,6 +1,10 @@
 'use strict';
 // Sprite Player – mostra o que o extrator salvou em /dados (= /sdcard/Download/sprites)
-const DADOS = 'dados/';
+// Aberto pelo naruto-player (localhost) os dados vem do mesmo endereco.
+// Aberto pelo GitHub Pages, busca no naruto-player rodando no celular.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const SERVIDOR = LOCAL ? '' : (localStorage.getItem('servidor') || 'http://localhost:8765/');
+const DADOS = SERVIDOR + 'dados/';
 const $ = (s) => document.querySelector(s);
 const VELOCIDADES = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
@@ -38,7 +42,14 @@ async function iniciar() {
     estado.personagens = bib.personagens;
     $('#contagem').dataset.gerado = bib.gerado || '';
   } catch (e) {
-    $('#grade').innerHTML = '<p class="dica">Não achei <b>biblioteca.json</b>. Rode <b>naruto-extrair</b> primeiro.</p>';
+    $('#grade').innerHTML = LOCAL
+      ? '<p class="dica">Não achei <b>biblioteca.json</b>. Rode <b>naruto-extrair</b> primeiro.</p>'
+      : `<div class="dica"><p><b>Não consegui falar com o seu celular.</b></p>
+         <p>1. Abra o Termux e rode <b>naruto-player</b> (deixe aberto).<br>
+         2. Se o Chrome perguntar sobre acesso a dispositivos da rede local, toque em <b>Permitir</b>.<br>
+         3. Toque em <b>Tentar de novo</b>.</p>
+         <p><button class="texto" onclick="location.reload()">Tentar de novo</button></p>
+         <p>Endereço usado: ${SERVIDOR}</p></div>`;
     return;
   }
   try { estado.nomes = await json(DADOS + 'nomes.json'); } catch (e) { estado.nomes = {}; }
@@ -424,7 +435,7 @@ async function salvarNome() {
   clearTimeout(salvarTimer);
   salvarTimer = setTimeout(async () => {
     try {
-      await fetch('api/nome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pid, nome }) });
+      await fetch(SERVIDOR + 'api/nome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: pid, nome }) });
     } catch (e) { /* offline: fica só nesta sessão */ }
   }, 400);
 }
