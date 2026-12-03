@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16161d">
+<title>Sprite Player</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="topo">
+  <button id="voltar" class="icone" hidden aria-label="Voltar">&#8592;</button>
+  <h1 id="titulo">Personagens</h1>
+  <button id="btnOutros" class="texto">Outras imagens</button>
+</header>
+
+<!-- Tela 1: lista -->
+<main id="telaLista" class="tela">
+  <div class="busca">
+    <input id="busca" type="search" placeholder="Buscar por nome ou ID..." autocomplete="off">
+    <select id="ordem" aria-label="Ordenar">
+      <option value="id">ID</option>
+      <option value="nome">Nome</option>
+      <option value="anim">Mais animações</option>
+    </select>
+  </div>
+  <p id="contagem" class="dica"></p>
+  <div id="grade" class="grade"></div>
+</main>
+
+<!-- Tela 2: personagem -->
+<main id="telaPersonagem" class="tela" hidden>
+  <div class="cabecalho-p">
+    <input id="nomeEdit" placeholder="Dar um nome a este personagem" aria-label="Nome">
+    <span id="pid" class="dica"></span>
+  </div>
+  <nav class="abas">
+    <button data-aba="anim" class="ativa">Animações</button>
+    <button data-aba="imgs">Imagens</button>
+  </nav>
+
+  <section id="abaAnim">
+    <select id="listaAnim" aria-label="Animação"></select>
+    <div id="palco" class="palco xadrez">
+      <canvas id="tela"></canvas>
+      <div id="carregando" hidden>Carregando…</div>
+    </div>
+    <div class="info"><span id="infoQuadro">–</span><span id="infoZoom">100%</span></div>
+    <input id="barraQuadro" type="range" min="0" max="0" value="0" aria-label="Quadro">
+    <div class="controles">
+      <button id="btnAnt" class="icone" aria-label="Quadro anterior">&#9198;</button>
+      <button id="btnPlay" class="icone grande" aria-label="Tocar/Pausar">&#9654;</button>
+      <button id="btnProx" class="icone" aria-label="Próximo quadro">&#9197;</button>
+      <button id="btnLoop" class="icone ligado" aria-label="Repetir">&#128257;</button>
+    </div>
+    <div class="linha">
+      <label>Velocidade <b id="velTxt">1x</b></label>
+      <input id="vel" type="range" min="0" max="8" step="1" value="4">
+    </div>
+    <div class="linha">
+      <label>Zoom</label>
+      <button id="zMenos" class="icone">−</button>
+      <button id="zAjustar" class="texto">Ajustar</button>
+      <button id="zMais" class="icone">+</button>
+    </div>
+    <div class="linha">
+      <label>Fundo</label>
+      <button class="fundo" data-f="xadrez">▦</button>
+      <button class="fundo" data-f="preto">■</button>
+      <button class="fundo" data-f="branco">□</button>
+      <button class="fundo" data-f="verde">🟩</button>
+      <label class="chk"><input id="chkOrigem" type="checkbox"> marcar pé</label>
+    </div>
+    <div class="linha">
+      <label>FPS base</label>
+      <input id="fps" type="number" min="1" max="120" value="30">
+      <label class="chk"><input id="chkSuave" type="checkbox"> suavizar</label>
+    </div>
+    <div class="linha">
+      <a id="baixarQuadro" class="texto" download>Baixar quadro atual</a>
+    </div>
+  </section>
+
+  <section id="abaImgs" hidden>
+    <div id="gradeImgs" class="grade imgs"></div>
+  </section>
+</main>
+
+<!-- Tela 3: outras imagens -->
+<main id="telaOutros" class="tela" hidden>
+  <div class="busca"><input id="buscaOutros" type="search" placeholder="Filtrar pastas..."></div>
+  <div id="listaOutros"></div>
+</main>
+
+<!-- Visualizador de imagem -->
+<div id="visor" hidden>
+  <div class="visor-topo">
+    <span id="visorNome"></span>
+    <a id="visorBaixar" class="icone" download aria-label="Baixar">&#11015;</a>
+    <button id="visorFechar" class="icone" aria-label="Fechar">✕</button>
+  </div>
+  <div id="visorArea" class="xadrez"><img id="visorImg" alt=""></div>
+  <div class="visor-rodape">
+    <button id="vMenos" class="icone">−</button>
+    <span id="vZoom">100%</span>
+    <button id="vMais" class="icone">+</button>
+    <button id="vAjustar" class="texto">Ajustar</button>
+    <button id="v1x" class="texto">1:1</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
