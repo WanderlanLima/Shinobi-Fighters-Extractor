@@ -36,6 +36,12 @@
   </div>
   <p class="dica" id="stGerado"></p>
 
+  <div id="cartaoPonte" class="cartao" hidden>
+    <b id="ponteTitulo"></b>
+    <p class="dica" id="ponteTxt"></p>
+    <button class="texto" id="btnTestarPonte">Testar de novo</button>
+  </div>
+
   <div id="cartaoExtraindo" class="cartao" hidden>
     <b>Extração em andamento…</b>
     <div class="barra"><div id="miniBarra"></div></div>
@@ -57,7 +63,11 @@
     <h2>1. De onde ler</h2>
     <p class="dica">APKs do jogo ou pastas com os arquivos baixados pelo jogo.</p>
     <ul id="listaFontes" class="fontes"></ul>
-    <button class="texto" id="btnAddFonte">+ Adicionar pasta ou APK</button>
+    <div class="botoes">
+      <button class="texto" id="btnAddFonte">+ Adicionar pasta ou APK</button>
+      <button class="texto" id="btnAddJogo">+ Pasta do jogo (Shizuku)</button>
+    </div>
+    <p class="dica">A <b>pasta do jogo</b> tem os ninjas que o jogo baixou. Com o Shizuku ligado ela é lida direto, sem copiar nada (veja a Ajuda).</p>
   </section>
 
   <section class="cartao">
@@ -91,6 +101,26 @@
       <pre id="pgLog"></pre>
     </details>
   </section>
+
+  <section class="cartao">
+    <h2>4. Ficha completa (opcional)</h2>
+    <p class="dica">Habilidades (nome, descrição, dano, recarga), sons, vídeo do especial e animações com o tempo exato do jogo, além da exportação para o Godot. Para isso, o hub precisa catalogar o jogo inteiro <b>uma vez</b>. Isso demora algumas horas, mas se o Termux fechar ele continua de onde parou. Use as mesmas fontes do passo 1.</p>
+    <p id="invStatus"></p>
+    <div class="controles-ext">
+      <button id="btnInventario" class="texto">Preparar inventário</button>
+      <button id="btnPararTrab" class="texto perigo" hidden>■ Parar</button>
+    </div>
+    <div id="tbProgresso" hidden>
+      <p id="tbEtapa"><b></b></p>
+      <div class="barra"><div id="tbBarra"></div></div>
+      <p class="dica" id="tbTxt"></p>
+    </div>
+    <div id="tbFim" class="cartao ok" hidden></div>
+    <details>
+      <summary>Registro (detalhes técnicos)</summary>
+      <pre id="tbLog"></pre>
+    </details>
+  </section>
 </main>
 
 <!-- ===================== PERSONAGENS ===================== -->
@@ -116,6 +146,7 @@
   <nav class="abas">
     <button data-aba="anim" class="ativa">Animações</button>
     <button data-aba="imgs">Imagens</button>
+    <button data-aba="ficha">Ficha</button>
   </nav>
 
   <section id="abaAnim">
@@ -163,6 +194,10 @@
   <section id="abaImgs" hidden>
     <div id="gradeImgs" class="grade imgs"></div>
   </section>
+
+  <section id="abaFicha" hidden>
+    <div id="fichaConteudo"><p class="dica">Carregando…</p></div>
+  </section>
 </main>
 
 <!-- ===================== OUTRAS IMAGENS ===================== -->
@@ -188,12 +223,21 @@
   </section>
   <section class="cartao">
     <h2>Por que tem poucos personagens?</h2>
-    <p>O APK traz só alguns ninjas. O jogo baixa o resto depois de instalado, para a pasta <code>Android/data/com.tencent.KiHan</code>. O Android bloqueia essa pasta para outros apps, então é preciso copiá-la para <code>Download</code>:</p>
-    <ul>
-      <li><b>Com computador:</b> <code>adb pull /sdcard/Android/data/com.tencent.KiHan/files jogo_baixado</code> e copie para <code>Download/jogo_baixado</code>.</li>
-      <li><b>Só no celular:</b> instale o <b>Shizuku</b> e um gerenciador de arquivos compatível (MiXplorer, ZArchiver…) e copie a pasta.</li>
-    </ul>
-    <p>Depois, em <b>Extrair</b>, adicione a pasta <code>Download/jogo_baixado</code> e extraia de novo. Os que já foram feitos são pulados.</p>
+    <p>O APK traz só alguns ninjas. O jogo baixa o resto depois de instalado, para a pasta <code>Android/data/com.tencent.KiHan</code>, que o Android bloqueia para outros apps. O jeito mais fácil de liberar é o <b>Shizuku</b>. Faça isso uma vez:</p>
+    <ol>
+      <li>Ligue o <b>Shizuku</b> (o Shizuku Next também serve). A tela dele precisa mostrar que está em execução.</li>
+      <li>No Shizuku, toque em <b>Usar o Shizuku em aplicativos de terminal</b> → <b>Exportar arquivos</b> e escolha a pasta <code>Download/rish</code>.</li>
+      <li>No Termux, dentro do Ubuntu, rode <code>naruto-shizuku</code>. Se o Shizuku pedir permissão para o Termux, toque em <b>Permitir</b>.</li>
+      <li>Em <b>Extrair</b>, toque em <b>+ Pasta do jogo (Shizuku)</b> e extraia. Os ninjas já extraídos são pulados.</li>
+    </ol>
+    <p>Sempre que reiniciar o celular, ligue o Shizuku de novo antes de usar.</p>
+    <p class="dica">Sem Shizuku: rode <code>naruto-copiar</code> no Termux (usa a Depuração por Wi-Fi) ou copie pelo computador com <code>adb pull /sdcard/Android/data/com.tencent.KiHan jogo_baixado</code>. Depois adicione a pasta <code>Download/jogo_baixado</code>. Se depois você apagar essa cópia, o hub passa a ler a pasta original pelo Shizuku sozinho.</p>
+  </section>
+  <section class="cartao">
+    <h2>Ficha completa</h2>
+    <p>Em cada personagem, a aba <b>Ficha</b> mostra as habilidades (nome, descrição, recarga e golpes com dano), os sons e o vídeo do especial. Antes, prepare o inventário uma vez em <b>Extrair → 4. Ficha completa</b>.</p>
+    <p class="dica">Se aparecer “faltam pacotes de imagens”, é porque o jogo ainda não baixou tudo daquele ninja. Use o ninja uma vez no jogo (no modo treino, por exemplo) e gere a ficha de novo.</p>
+    <p class="dica">Os arquivos para o Godot ficam na pasta <code>exportado/&lt;ID&gt;</code> do projeto no Termux.</p>
   </section>
   <section class="cartao">
     <h2>Dicas do player</h2>
@@ -232,6 +276,7 @@
     <div class="atalhos-pasta">
       <button class="texto" data-ir="/sdcard/Download">Download</button>
       <button class="texto" data-ir="/sdcard">Armazenamento</button>
+      <button class="texto" data-ir="/sdcard/Android/data/com.tencent.KiHan">Pasta do jogo</button>
     </div>
     <p id="navErro" class="dica alerta-txt" hidden></p>
     <ul id="navItens" class="nav-itens"></ul>

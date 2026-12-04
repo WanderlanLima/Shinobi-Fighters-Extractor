@@ -159,10 +159,9 @@ def _ler_cabecalho(ref):
     if origem == 'apk':
         return fontes.ler(ref)
     from .khfs import tamanho_cabecalho
-    with open(arquivo, 'rb') as f:
-        ini = f.read(64)
-        n = tamanho_cabecalho(ini)
-        return ini + f.read(max(0, n - 64))
+    ini = fontes.ler_arquivo(arquivo, 64)
+    n = tamanho_cabecalho(ini)
+    return ini if n <= 64 else fontes.ler_arquivo(arquivo, n)
 
 
 def _cabs_um(ref):
@@ -223,25 +222,19 @@ def cmd_soltos(a):
     os.makedirs(a.saida, exist_ok=True)
     linhas = []
     for ent in a.entrada:
-        if os.path.isfile(ent):
+        if fontes.e_arquivo(ent):
             continue  # APKs: o conteudo nao-bundle e listado em soltos_apk
-        for r, _, fs in os.walk(ent):
-            for nome in fs:
-                p = os.path.join(r, nome)
-                try:
-                    with open(p, 'rb') as fh:
-                        cab = fh.read(16)
-                    tam = os.path.getsize(p)
-                except OSError as e:
-                    linhas.append({'arquivo': p, 'erro': str(e)})
-                    continue
-                if cab.startswith(b'Unity'):
-                    continue
-                ext = os.path.splitext(nome)[1].lower() or '(sem)'
-                linhas.append({'arquivo': p, 'ext': ext, 'tamanho': tam, 'cab16': cab.hex(' ')})
+        for p, cab, tam, erro in fontes.cabecalhos_da_pasta(ent, 16):
+            if erro:
+                linhas.append({'arquivo': p, 'erro': erro})
+                continue
+            if cab.startswith(b'Unity'):
+                continue
+            ext = os.path.splitext(p)[1].lower() or '(sem)'
+            linhas.append({'arquivo': p, 'ext': ext, 'tamanho': tam, 'cab16': cab.hex(' ')})
     for ent in a.entrada:
-        if os.path.isfile(ent) and ent.lower().endswith('.apk'):
-            z = fontes._zip(ent)
+        if ent.lower().endswith('.apk') and fontes.e_arquivo(ent):
+            z = fontes._zip(fontes.real(ent))
             for zi in z.infolist():
                 n = zi.filename
                 if n.startswith('assets/bundle/') or n == 'assets/bin/Data/data.unity3d' or n.endswith('/'):
@@ -439,15 +432,15 @@ class Metadata:
 
 def carregar_metadata(entradas):
     for e in entradas:
-        if os.path.isdir(e):
+        if fontes.e_pasta(e):
             p = os.path.join(e, 'files', 'il2cpp', 'Metadata', 'global-metadata.dat')
-            if not os.path.exists(p):
+            if not fontes.existe(p):
                 p = os.path.join(e, 'il2cpp', 'Metadata', 'global-metadata.dat')
-            if os.path.exists(p):
-                return p, open(p, 'rb').read()
+            if fontes.existe(p):
+                return p, fontes.ler_arquivo(p)
     for e in entradas:
         if e.lower().endswith('.apk'):
-            return f'{e}::{META_APK}', fontes._zip(e).read(META_APK)
+            return f'{e}::{META_APK}', fontes._zip(fontes.real(e)).read(META_APK)
     return None, None
 
 
@@ -559,7 +552,7 @@ def _parece_texto(b):
 
 def ler_stream(path):
     """Arquivos de StreamConfig: [u32 tamanho do indice][indice protobuf][registros protobuf]."""
-    b = open(path, 'rb').read()
+    b = fontes.ler_arquivo(path)
     hl = struct.unpack('<I', b[:4])[0]
     idx, dados = b[4:4 + hl], b[4 + hl:]
     (_, _, lista), = [x for x in pb_campos(idx) if x[0] == 1][:1]
@@ -772,12 +765,12 @@ def arquivos_por_id(entradas, pid, out):
     achados = []
     rx = re.compile(rf'(?<![0-9]){re.escape(pid)}')
     for e in entradas:
-        if os.path.isdir(e):
-            for r, _, fs in os.walk(e):
+        if fontes.e_pasta(e):
+            for r, _, fs in fontes.percorrer(e):
                 for f in fs:
                     if rx.search(f):
                         p = os.path.join(r, f)
-                        achados.append({'arquivo': p, 'tamanho': os.path.getsize(p)})
+                        achados.append({'arquivo': p, 'tamanho': fontes.tamanho(p)})
     return achados
 
 
@@ -793,9 +786,9 @@ def tabelas_do_personagem(a, pid, out):
                 tabelas[t['name']] = md.campos_proto(i)
     res = {}
     for e in a.entrada:
-        if not os.path.isdir(e):
+        if not fontes.e_pasta(e):
             continue
-        for r, _, fs in os.walk(e):
+        for r, _, fs in fontes.percorrer(e):
             if os.path.basename(r) != 'StreamConfig':
                 continue
             for f in fs:
@@ -838,8 +831,11 @@ def main():
     a.entrada = a.entrada or ENTRADAS_PADRAO
     a.processos = max(1, min(3, a.processos))
     for e in a.entrada:
-        if not os.path.exists(e):
-            sys.exit(f'Nao encontrei: {e}')
+        try:
+            if not fontes.existe(e):
+                sys.exit(f'Nao encontrei: {e}')
+        except fontes.ponte.PonteIndisponivel as erro:
+            sys.exit(str(erro))
     if a.comando in ('bundles', 'tudo'):
         cmd_bundles(a)
     if a.comando in ('soltos', 'tudo'):

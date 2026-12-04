@@ -58,17 +58,20 @@ naruto-extrair --ajuda    # mostra todas as opções
 | `--fps N` | Ritmo base das animações (padrão 30). |
 | `--processos N` | Quantos núcleos usar (padrão 3). |
 
-### Personagens baixados pelo jogo
+### Personagens baixados pelo jogo (Shizuku)
 
-O APK traz só alguns ninjas. O jogo baixa o restante depois de instalado, para `/sdcard/Android/data/com.tencent.KiHan/`, uma pasta que o Android não deixa outros apps lerem. Para copiá-la:
+O APK traz só alguns ninjas. O jogo baixa o restante para `/sdcard/Android/data/com.tencent.KiHan/`, uma pasta que o Android bloqueia para outros apps. Com o **Shizuku** (ou Shizuku Next) o extrator lê essa pasta **direto, sem copiar** os ~20 GB:
 
-- **Com computador:** `adb pull /sdcard/Android/data/com.tencent.KiHan/files jogo_baixado`
-- **Só no celular:** use o **Shizuku** com um gerenciador de arquivos compatível (MiXplorer, ZArchiver…) e copie a pasta para `Download`.
+1. Ligue o Shizuku. Nele, toque em **Usar o Shizuku em aplicativos de terminal** → **Exportar arquivos** e escolha `Download/rish`.
+2. No Ubuntu do Termux: `naruto-shizuku` (copia o `rish` e testa; se o Shizuku pedir permissão para o Termux, permita).
+3. No hub, em **Extrair**, toque em **+ Pasta do jogo (Shizuku)**. Pelo terminal:
+   ```sh
+   naruto-extrair -e /sdcard/Download/jogo -e /sdcard/Android/data/com.tencent.KiHan
+   ```
 
-Depois:
-```sh
-naruto-extrair -e /sdcard/Download/jogo -e /sdcard/Download/jogo_baixado
-```
+Como funciona: `naruto_extrator/ponte.py` mantém um shell do Shizuku (`rish`, com permissão de *shell*) aberto e pede a ele as listas e o conteúdo dos arquivos. Só usa `find`, `stat`, `head` e `xxd`/`od`, ou seja, só leitura. Se o Shizuku não estiver disponível, a ponte tenta o `adb shell` (Depuração por Wi-Fi, a mesma do `naruto-copiar`).
+
+Sem Shizuku: `naruto-copiar` (ADB por Wi-Fi) ou `adb pull` pelo computador, copiando para `Download/jogo_baixado`. Se você apagar essa cópia depois, os caminhos dela passam a ser lidos da pasta original pela ponte, e um inventário feito com a cópia continua valendo.
 
 ## O que sai
 
@@ -96,6 +99,13 @@ Duas formas de abrir (as duas precisam do `naruto-hub` rodando no Termux, que é
 - Visualizador de imagens com zoom e arraste
 - Funciona como app instalado (PWA)
 
+## Ficha completa no hub
+
+Em cada personagem, a aba **Ficha** mostra as habilidades (nome, descrição, recarga e golpes com dano, rigidez e alcance), os sons e os vídeos do ninja, e avisa quando faltam pacotes de imagens que o jogo ainda não baixou. Para gerar:
+
+1. **Extrair → 4. Ficha completa → Preparar inventário** (uma vez; roda `naruto-inventario tudo` e `metadados`, demora horas e continua de onde parou).
+2. No personagem, aba **Ficha → Gerar ficha** (roda `naruto-exportar <ID>`).
+
 ## Exportar um ninja para o Godot 4
 
 ```sh
@@ -119,7 +129,9 @@ Os limites conhecidos estão em `inventario/RELATORIO.md`.
 
 ```
 naruto_extrator/khfs.py      decodificador dos bundles UnityKH*FS
-naruto_extrator/fontes.py    lê bundles direto do APK (sem descompactar) ou de pastas
+naruto_extrator/fontes.py    lê bundles direto do APK (sem descompactar), de pastas ou pela ponte
+naruto_extrator/ponte.py     leitura de Android/data via Shizuku (rish) ou ADB
+naruto_extrator/shizuku.py   prepara e testa o Shizuku (comando naruto-shizuku)
 naruto_extrator/extrair.py   extrator (comando naruto-extrair)
 naruto_extrator/inventario.py inventário técnico (comando naruto-inventario)
 naruto_extrator/exportar.py  exportador de um ninja para o Godot 4 (comando naruto-exportar)

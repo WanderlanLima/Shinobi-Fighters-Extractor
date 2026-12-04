@@ -146,7 +146,7 @@ button.texto.perigo { border-color: #ff4d4d; color: #ff8080; height: 52px; }
   display: flex; flex-direction: column; border: 1px solid var(--borda); }
 .modal-topo { display: flex; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--borda); }
 .modal-topo span { flex: 1; font-size: .85rem; word-break: break-all; }
-.atalhos-pasta { display: flex; gap: 8px; padding: 8px 10px; }
+.atalhos-pasta { display: flex; gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
 .nav-itens { list-style: none; margin: 0; padding: 0 10px; overflow: auto; flex: 1; }
 .nav-itens li { display: flex; align-items: center; gap: 10px; padding: 12px 8px; border-bottom: 1px solid #ffffff10; cursor: pointer; }
 .nav-itens li small { color: var(--fraco); margin-left: auto; }
@@ -157,3 +157,35 @@ button.texto.perigo { border-color: #ff4d4d; color: #ff8080; height: 52px; }
 .toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 30; background: #2d2d3d; border: 1px solid var(--borda); padding: 10px 16px; border-radius: 12px;
   max-width: 90vw; box-shadow: 0 6px 20px #0008; }
+
+/* ---- ficha completa, Shizuku e inventário ---- */
+.botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+button:disabled { opacity: .5; }
+.ok-txt { color: #7ee2a8; }
+.abas button { min-width: 0; }
+#abaFicha h3 { margin: 18px 0 8px; font-size: 1rem; }
+.nome-ninja { font-size: 1.3rem; font-weight: 700; margin: 4px 0 8px; }
+.habilidade { background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; margin: 8px 0; padding: 0 12px; }
+.habilidade > summary { padding: 12px 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.habilidade > summary small { color: var(--fraco); font-size: .8rem; }
+.habilidade p { margin: 6px 0; color: #d6d6e2; font-size: .92rem; }
+.habilidade .mais { margin: 8px 0 12px; }
+.habilidade .mais summary, details.cartao summary { cursor: pointer; color: var(--fraco); font-size: .88rem; }
+.rolagem { overflow-x: auto; margin: 8px 0; -webkit-overflow-scrolling: touch; }
+table.golpes, table.campos { border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+table.golpes th, table.golpes td { padding: 6px 8px; border-bottom: 1px solid var(--borda); text-align: right; white-space: nowrap; }
+table.golpes th { color: var(--fraco); font-weight: 600; position: sticky; top: 0; background: var(--cartao); }
+table.campos { width: 100%; margin-top: 8px; }
+table.campos th { text-align: left; color: var(--fraco); font-weight: 500; padding: 4px 8px 4px 0; vertical-align: top; word-break: break-all; }
+table.campos td { padding: 4px 0; word-break: break-word; }
+.video { margin: 8px 0; }
+.video video { width: 100%; border-radius: 12px; background: #000; display: block; }
+.video small { color: var(--fraco); }
+#buscaSons { width: 100%; margin-bottom: 8px; }
+ul.sons { list-style: none; padding: 0; margin: 0; }
+ul.sons li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--borda); }
+ul.sons li span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+ul.sons li b { font-weight: 500; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.sons li small { color: var(--fraco); font-size: .75rem; }
+button.som.tocando { background: var(--destaque); color: #111; border-color: var(--destaque); }
+pre.mini-log, #tbLog { white-space: pre-wrap; font-size: .72rem; color: var(--fraco); max-height: 180px; overflow: auto; }
