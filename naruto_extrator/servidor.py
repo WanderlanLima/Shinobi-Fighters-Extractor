@@ -257,6 +257,72 @@ def ficha(pid):
     return res
 
 
+# ------------------------------------------------------------------ ninjas sob demanda
+class SobDemanda:
+    """Lista todos os ninjas do jogo e monta as imagens de um so quando ele e aberto."""
+
+    def __init__(self, dados_dir):
+        self.dados = dados_dir
+        self.lock = threading.Lock()
+        self.fila = threading.Semaphore(1)  # um ninja por vez
+        self.pedidos = {}  # id -> {'status': 'esperando'|'montando'|'pronto'|'erro', ...}
+        self._cat = (None, [])
+
+    def ids(self):
+        from . import sob_demanda
+        assin = sob_demanda.assinatura(self.dados)
+        if self._cat[0] != assin:
+            try:
+                self._cat = (assin, sob_demanda.ids_do_jogo(self.dados))
+            except Exception:
+                self._cat = (assin, [])
+        return self._cat[1]
+
+    def catalogo(self):
+        bib = {}
+        try:
+            b = json.load(open(os.path.join(self.dados, 'biblioteca.json'), encoding='utf-8'))
+            bib = {p['id']: p for p in b.get('personagens', [])}
+        except (OSError, ValueError):
+            b = {}
+        lista = []
+        for pid in self.ids():
+            if pid in bib:
+                lista.append({**bib.pop(pid), 'extraido': True})
+            else:
+                lista.append({'id': pid, 'capa': None, 'animacoes': None, 'imagens': None, 'extraido': False})
+        lista += [{**p, 'extraido': True} for p in bib.values()]
+        return {'gerado': b.get('gerado'), 'personagens': lista}
+
+    def pedir(self, pid):
+        if not RX_ID.match(pid):
+            raise RuntimeError('ID invalido.')
+        with self.lock:
+            atual = self.pedidos.get(pid, {})
+            if atual.get('status') in ('esperando', 'montando'):
+                return
+            self.pedidos[pid] = {'status': 'esperando', 'inicio': time.time()}
+        threading.Thread(target=self._rodar, args=(pid,), daemon=True).start()
+
+    def _rodar(self, pid):
+        with self.fila:
+            self.pedidos[pid]['status'] = 'montando'
+            cmd = [sys.executable, '-u', '-m', 'naruto_extrator.sob_demanda', pid, '-s', self.dados]
+            env = dict(os.environ, PYTHONWARNINGS='ignore')
+            try:
+                r = subprocess.run(cmd, cwd=RAIZ, env=env, capture_output=True, text=True, timeout=1800)
+                saida = [l for l in (r.stdout + r.stderr).splitlines() if l.strip()]
+                if r.returncode == 0:
+                    self.pedidos[pid] = {'status': 'pronto'}
+                else:
+                    self.pedidos[pid] = {'status': 'erro', 'erro': (saida[-1] if saida else 'erro')[:300]}
+            except Exception as e:
+                self.pedidos[pid] = {'status': 'erro', 'erro': str(e)[:300]}
+
+    def ver(self, pid):
+        return self.pedidos.get(pid, {'status': 'nada'})
+
+
 # ------------------------------------------------------------------ ponte (Shizuku / ADB)
 _ponte_cache = {'quando': 0.0, 'info': None}
 
@@ -273,6 +339,9 @@ def info_ponte(forcar=False):
 
 
 # ------------------------------------------------------------------ status e navegador de pastas
+_no_jogo = [None]  # total de ninjas no indice (preenchido pelo /api/catalogo)
+
+
 def status(dados_dir, extr, trab=None):
     os.makedirs(dados_dir, exist_ok=True)
     du = shutil.disk_usage(dados_dir)
@@ -281,7 +350,7 @@ def status(dados_dir, extr, trab=None):
             'total_gb': round(du.total / 2**30, 1), 'personagens': 0, 'gerado': None,
             'entrada_padrao': ENTRADA_PADRAO, 'entrada_existe': os.path.exists(ENTRADA_PADRAO),
             'extraindo': extr.rodando(), 'trabalhando': bool(trab and trab.rodando()),
-            'pasta_jogo': PASTA_JOGO, 'inventario': estado_inventario(),
+            'pasta_jogo': PASTA_JOGO, 'inventario': estado_inventario(), 'no_jogo': _no_jogo[0],
             'ponte': _ponte_cache['info']}
     if os.path.exists(bib):
         try:
@@ -341,7 +410,7 @@ def navegar(caminho):
 
 
 # ------------------------------------------------------------------ HTTP
-def criar_handler(dados_dir, extr, trab):
+def criar_handler(dados_dir, extr, trab, sob):
     class H(http.server.SimpleHTTPRequestHandler):
         extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                           '.webmanifest': 'application/manifest+json', '.js': 'text/javascript',
@@ -402,6 +471,12 @@ def criar_handler(dados_dir, extr, trab):
                     return self._json(extr.ver())
                 if u.path == '/api/trabalho':
                     return self._json(trab.ver())
+                if u.path == '/api/catalogo':
+                    cat = sob.catalogo()
+                    _no_jogo[0] = len(cat['personagens'])
+                    return self._json(cat)
+                if u.path == '/api/preparar':
+                    return self._json(sob.ver((q.get('id') or [''])[0]))
                 if u.path == '/api/ficha':
                     return self._json(ficha((q.get('id') or [''])[0]))
                 if u.path == '/api/ponte':
@@ -441,6 +516,9 @@ def criar_handler(dados_dir, extr, trab):
                 if p == '/api/exportar':
                     trab.exportar(str(d['id']), bool(d.get('refazer')))
                     return self._json({'ok': True})
+                if p == '/api/preparar':
+                    sob.pedir(str(d['id']))
+                    return self._json({'ok': True})
                 if p == '/api/trabalho/parar':
                     trab.parar()
                     return self._json({'ok': True})
@@ -474,8 +552,9 @@ def main():
     a = ap.parse_args()
     extr = Extracao(a.dados)
     trab = Trabalho()
+    sob = SobDemanda(a.dados)
     try:
-        srv = http.server.ThreadingHTTPServer(('127.0.0.1', a.porta), criar_handler(a.dados, extr, trab))
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', a.porta), criar_handler(a.dados, extr, trab, sob))
     except OSError:
         print(f'O hub ja parece estar aberto. Acesse: http://localhost:{a.porta}')
         return 0

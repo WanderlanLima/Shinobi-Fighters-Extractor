@@ -189,3 +189,7 @@ ul.sons li b { font-weight: 500; font-size: .85rem; overflow: hidden; text-overf
 ul.sons li small { color: var(--fraco); font-size: .75rem; }
 button.som.tocando { background: var(--destaque); color: #111; border-color: var(--destaque); }
 pre.mini-log, #tbLog { white-space: pre-wrap; font-size: .72rem; color: var(--fraco); max-height: 180px; overflow: auto; }
+
+.card .mini .vazio { font-size: 2.2rem; opacity: .35; }
+.barra .indeterminada { width: 35% !important; animation: vaievem 1.2s ease-in-out infinite alternate; }
+@keyframes vaievem { from { transform: translateX(-10%); } to { transform: translateX(200%); } }

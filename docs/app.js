@@ -67,8 +67,8 @@ async function atualizarStatus() {
     return;
   }
   const s = estado.status;
-  $('#stPers').textContent = s.personagens;
-  $('#stAnim').textContent = s.animados ?? 0;
+  $('#stPers').textContent = s.no_jogo ?? s.personagens;
+  $('#stAnim').textContent = s.personagens;
   $('#stOutras').textContent = s.outras ?? 0;
   $('#stLivre').textContent = s.livre_gb + ' GB';
   $('#stGerado').textContent = s.gerado ? `Última extração: ${s.gerado}` : 'Nada extraído ainda. Vá em Extrair.';
@@ -117,12 +117,14 @@ function marcarOnline(on) {
 
 async function carregarBiblioteca() {
   try {
-    estado.biblioteca = await json(DADOS + 'biblioteca.json');
-    estado.personagens = estado.biblioteca.personagens;
+    estado.biblioteca = await json(API + 'catalogo');  // todos os ninjas do jogo (abertos ou não)
   } catch (e) {
-    estado.biblioteca = null;
-    estado.personagens = [];
+    try { estado.biblioteca = await json(DADOS + 'biblioteca.json'); } catch (e2) { estado.biblioteca = null; }
   }
+  estado.personagens = estado.biblioteca ? estado.biblioteca.personagens : [];
+  if (estado.biblioteca && !estado.biblioteca.personagens.length) estado.biblioteca = null;
+  $('#stPers').textContent = estado.personagens.length || '–';
+  $('#stAnim').textContent = estado.personagens.filter((p) => p.extraido !== false).length;
   try { estado.nomes = await json(DADOS + 'nomes.json'); } catch (e) { estado.nomes = {}; }
   if (!$('#telaLista').hidden) desenharLista();
 }
@@ -280,11 +282,11 @@ function desenharLista() {
   const termo = $('#busca').value.trim().toLowerCase();
   const ordem = $('#ordem').value;
   const soAnim = $('#soAnimados').checked;
-  const lista = estado.personagens.filter((p) => (!soAnim || p.animacoes) &&
+  const lista = estado.personagens.filter((p) => (!soAnim || p.extraido !== false) &&
     (!termo || p.id.toLowerCase().includes(termo) || nomeDe(p.id).toLowerCase().includes(termo)));
   lista.sort((a, b) => {
     if (ordem === 'nome') return rotulo(a.id).localeCompare(rotulo(b.id), 'pt');
-    if (ordem === 'anim') return b.animacoes - a.animacoes;
+    if (ordem === 'anim') return (b.animacoes ?? -1) - (a.animacoes ?? -1);
     return a.id.localeCompare(b.id, 'pt', { numeric: true });
   });
   $('#contagem').textContent = `${lista.length} de ${estado.personagens.length} personagens`;
@@ -293,8 +295,9 @@ function desenharLista() {
   for (const p of lista) {
     const c = document.createElement('div');
     c.className = 'card';
-    c.innerHTML = `<div class="mini">${p.capa ? '<img loading="lazy" alt="">' : '—'}</div>
-      <div class="rot"><b></b><span>${p.animacoes} anim · ${p.imagens} img</span></div>`;
+    const info = p.extraido === false ? 'toque para abrir' : `${p.animacoes} anim · ${p.imagens} img`;
+    c.innerHTML = `<div class="mini">${p.capa ? '<img loading="lazy" alt="">' : '<span class="vazio">🥷</span>'}</div>
+      <div class="rot"><b></b><span>${info}</span></div>`;
     if (p.capa) c.querySelector('img').src = url(p.id, p.capa);
     c.querySelector('b').textContent = rotulo(p.id);
     c.onclick = () => { location.hash = '#p/' + encodeURIComponent(p.id); };
@@ -311,6 +314,12 @@ async function abrirPersonagem(pid) {
   pararSom();
   $('#pid').textContent = 'ID: ' + pid;
   $('#nomeEdit').value = nomeDe(pid);
+  $('#erroPreparar').hidden = true;
+  const item = estado.personagens.find((p) => p.id === pid);
+  if (item && item.extraido === false) {
+    const ok = await prepararNinja(pid);
+    if (!ok || estado.atual !== pid) return;
+  }
   try {
     estado.meta = await json(url(pid, 'personagem.json'));
   } catch (e) {
@@ -337,6 +346,37 @@ async function abrirPersonagem(pid) {
     estado.anim = null;
     trocarAba('imgs');
   }
+}
+
+// monta as imagens de um ninja na primeira vez que ele é aberto
+async function prepararNinja(pid) {
+  const partes = ['.abas', '#abaAnim', '#abaImgs', '#abaFicha'];
+  const mostrarConteudo = (v) => partes.forEach((q) => { const el = $(q); if (q === '.abas' || !v) el.hidden = !v; });
+  mostrarConteudo(false);
+  $('#preparando').hidden = false;
+  let r;
+  try {
+    await post('preparar', { id: pid });
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      if (estado.atual !== pid) return false;
+      r = await json(API + 'preparar?id=' + encodeURIComponent(pid));
+      if (r.status === 'pronto' || r.status === 'erro' || r.status === 'nada') break;
+    }
+  } catch (e) {
+    r = { status: 'erro', erro: 'Sem conexão com o Termux.' };
+  }
+  $('#preparando').hidden = true;
+  if (r.status !== 'pronto') {
+    const box = $('#erroPreparar');
+    box.hidden = false;
+    box.innerHTML = `<b>Não consegui abrir este ninja.</b><p>${esc(r.erro || 'Erro desconhecido.')}</p>
+      <p class="dica">Se falar do Shizuku ou de arquivo não encontrado, confira se o Shizuku está ligado (tela Início).</p>`;
+    return false;
+  }
+  mostrarConteudo(true);
+  await carregarBiblioteca();
+  return true;
 }
 
 function trocarAba(aba) {

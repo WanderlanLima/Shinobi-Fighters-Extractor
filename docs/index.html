@@ -29,8 +29,8 @@
   </div>
 
   <div class="painel">
-    <div class="cartao num"><span id="stPers">–</span><small>personagens</small></div>
-    <div class="cartao num"><span id="stAnim">–</span><small>com animação</small></div>
+    <div class="cartao num"><span id="stPers">–</span><small>ninjas no jogo</small></div>
+    <div class="cartao num"><span id="stAnim">–</span><small>já abertos</small></div>
     <div class="cartao num"><span id="stOutras">–</span><small>outras imagens</small></div>
     <div class="cartao num"><span id="stLivre">–</span><small>espaço livre</small></div>
   </div>
@@ -50,7 +50,7 @@
   </div>
 
   <div class="atalhos">
-    <a href="#extrair" class="atalho"><span>⚙️</span><b>Extrair</b><small>Tirar sprites do APK</small></a>
+    <a href="#extrair" class="atalho"><span>⚙️</span><b>Extrair</b><small>Tudo de uma vez (opcional)</small></a>
     <a href="#personagens" class="atalho"><span>🥷</span><b>Personagens</b><small>Animações e player</small></a>
     <a href="#outros" class="atalho"><span>🖼️</span><b>Imagens</b><small>Menus, efeitos…</small></a>
     <a href="#ajuda" class="atalho"><span>❓</span><b>Ajuda</b><small>Como usar</small></a>
@@ -133,7 +133,7 @@
       <option value="anim">Mais animações</option>
     </select>
   </div>
-  <label class="chk filtro"><input id="soAnimados" type="checkbox"> só com animação</label>
+  <label class="chk filtro"><input id="soAnimados" type="checkbox"> só os já abertos</label>
   <p id="contagem" class="dica"></p>
   <div id="grade" class="grade"></div>
 </main>
@@ -143,6 +143,12 @@
     <input id="nomeEdit" placeholder="Dar um nome a este personagem" aria-label="Nome">
     <span id="pid" class="dica"></span>
   </div>
+  <div id="preparando" class="cartao" hidden>
+    <b>Preparando este ninja…</b>
+    <div class="barra"><div class="indeterminada"></div></div>
+    <p class="dica">Montando as imagens a partir dos arquivos do jogo. Só na primeira vez: leva de alguns segundos a 1 minuto.</p>
+  </div>
+  <div id="erroPreparar" class="cartao alerta" hidden></div>
   <nav class="abas">
     <button data-aba="anim" class="ativa">Animações</button>
     <button data-aba="imgs">Imagens</button>
@@ -214,12 +220,12 @@
     <p>Sempre que for usar: abra o Termux, rode <code>naruto-hub</code> e deixe aberto.</p>
   </section>
   <section class="cartao">
-    <h2>Primeira extração</h2>
+    <h2>Como ver um ninja</h2>
     <ol>
-      <li>Coloque o APK do jogo em <code>Download/jogo</code>.</li>
-      <li>Vá em <b>Extrair</b> e toque em <b>Começar extração</b>.</li>
-      <li>Quando terminar, abra <b>Personagens</b>.</li>
+      <li>Abra <b>Personagens</b>: aparecem todos os ninjas do jogo.</li>
+      <li>Toque em um. Na primeira vez o hub monta as imagens dele (alguns segundos).</li>
     </ol>
+    <p class="dica">A aba <b>Extrair</b> é opcional: monta todos de uma vez (demora horas). A lista vem do inventário; se ela estiver vazia, faça uma extração ou prepare o inventário uma vez.</p>
   </section>
   <section class="cartao">
     <h2>Por que tem poucos personagens?</h2>
