@@ -50,6 +50,51 @@ def achar_apk_shizuku(extra=None):
     return None
 
 
+def _pm(*args):
+    """Roda o pm do Android (lista e caminho de apps). Devolve a saida ou ''."""
+    import subprocess
+    env = ponte._env_rish()
+    for pm in ('/system/bin/pm', 'pm'):
+        try:
+            r = subprocess.run([pm, *args], capture_output=True, text=True, timeout=60, env=env,
+                               stdin=subprocess.DEVNULL)
+            if r.returncode == 0:
+                return r.stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return ''
+
+
+def achar_apk_instalado():
+    """O APK do Shizuku (ou de um fork como o Shizuku Next) instalado no celular, se der para ler."""
+    pacotes = [l.split(':', 1)[1].strip() for l in _pm('list', 'packages', '--user', '0').splitlines()
+               if l.startswith('package:') and 'shizuku' in l.lower()]
+    for pkg in sorted(pacotes, key=lambda x: x != 'moe.shizuku.privileged.api'):
+        for l in _pm('path', '--user', '0', pkg).splitlines():
+            apk = l.split(':', 1)[-1].strip()
+            try:
+                with zipfile.ZipFile(apk) as z:
+                    if {'assets/rish', 'assets/rish_shizuku.dex'} <= set(z.namelist()):
+                        return apk
+            except (OSError, zipfile.BadZipFile):
+                continue
+    return None
+
+
+def preparar_automatico():
+    """Instala o rish sem perguntar nada, se ainda nao estiver instalado. Devolve True se instalou."""
+    if any(os.path.isfile(c) for c in ponte.candidatos_rish()):
+        return False
+    origem = achar_exportados()
+    if not origem:
+        apk = achar_apk_instalado() or achar_apk_shizuku()
+        if not apk:
+            return False
+        origem = extrair_do_apk(apk)
+    instalar(origem)
+    return True
+
+
 def extrair_do_apk(apk):
     pasta = os.path.join(ponte.PASTA_RISH, '_apk')
     os.makedirs(pasta, exist_ok=True)
@@ -106,7 +151,7 @@ def main():
     a = ap.parse_args()
     if not a.testar:
         origem = achar_exportados(a.de)
-        apk = None if origem else achar_apk_shizuku(a.de)
+        apk = None if origem else (achar_apk_shizuku(a.de) or achar_apk_instalado())
         if apk:
             origem = extrair_do_apk(apk)
             print(f'Arquivos do Shizuku tirados de {apk}')

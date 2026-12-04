@@ -145,6 +145,13 @@ class Extracao(Tarefa):
     def iniciar(self, op):
         with self.lock:
             entradas = [str(e) for e in (op.get('entradas') or [ENTRADA_PADRAO]) if str(e).strip()]
+            p = info_ponte()
+            if p and p.get('disponivel') and PASTA_JOGO not in entradas:
+                entradas.append(PASTA_JOGO)  # Shizuku ligado: inclui os ninjas baixados pelo jogo
+            if not (p and p.get('disponivel')):
+                fora = [e for e in entradas if ponte.restrito(fontes.real(e))]
+                if fora and len(fora) < len(entradas):
+                    entradas = [e for e in entradas if e not in fora]  # sem Shizuku: segue so com o APK
             checar_entradas(entradas)
             cmd = [sys.executable, '-u', '-m', 'naruto_extrator.extrair', '-s', self.dados]
             for e in entradas:
@@ -478,7 +485,15 @@ def main():
     print('=' * 52)
     if not a.nao_abrir and not abrir_navegador(url):
         print('(Abra o endereco acima manualmente no Chrome.)')
-    threading.Thread(target=info_ponte, daemon=True).start()  # testa o Shizuku/ADB em segundo plano
+    def preparar_ponte():
+        try:
+            from . import shizuku
+            if shizuku.preparar_automatico():
+                print(' Shizuku configurado automaticamente.')
+        except Exception:
+            pass
+        info_ponte(True)
+    threading.Thread(target=preparar_ponte, daemon=True).start()  # Shizuku/ADB em segundo plano
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
