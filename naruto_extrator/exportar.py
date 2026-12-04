@@ -852,10 +852,10 @@ def etapa_tabelas(a, indice, pasta, prog):
     # habilidades (StreamConfig/skillgroup.bytes)
     habilidades = []
     for ent in a.entrada:
-        if not os.path.isdir(ent):
+        if not fontes.e_pasta(ent):
             continue
         cands = []
-        for raiz, _, fs in os.walk(ent):
+        for raiz, _, fs in fontes.percorrer(ent):
             if os.path.basename(raiz) == 'StreamConfig' and 'skillgroup.bytes' in fs:
                 cands.append(os.path.join(raiz, 'skillgroup.bytes'))
         for p in sorted(cands, key=prioridade):
@@ -1380,9 +1380,9 @@ def etapa_audio(a, indice, pasta, prog):
     cod = codigo_sprites(pasta)
     bancos = {}
     for ent in a.entrada:
-        if not os.path.isdir(ent):
+        if not fontes.e_pasta(ent):
             continue
-        for raiz, _, fs in os.walk(ent):
+        for raiz, _, fs in fontes.percorrer(ent):
             if os.path.basename(raiz) != 'Audio':
                 continue
             for f in fs:
@@ -1397,7 +1397,7 @@ def etapa_audio(a, indice, pasta, prog):
             motivo = 'nome nj_<ID>.bank'
         elif cod:
             try:
-                d = open(p, 'rb').read()
+                d = fontes.ler_arquivo(p)
                 i = d.find(b'FSB5')
                 if i >= 0:
                     nomes = [s.name for s in fsb5.FSB5(d[i:]).samples]
@@ -1414,7 +1414,7 @@ def etapa_audio(a, indice, pasta, prog):
     for f, (p, motivo) in escolhidos.items():
         if f in catalogo:
             continue
-        d = open(p, 'rb').read()
+        d = fontes.ler_arquivo(p)
         i = d.find(b'FSB5')
         fsb = fsb5.FSB5(d[i:])
         itens = []
@@ -1440,9 +1440,9 @@ def etapa_audio(a, indice, pasta, prog):
     # videos
     vids = {}
     for ent in a.entrada:
-        if not os.path.isdir(ent):
+        if not fontes.e_pasta(ent):
             continue
-        for raiz, _, fs in os.walk(ent):
+        for raiz, _, fs in fontes.percorrer(ent):
             if os.path.basename(raiz) == 'Movie':
                 for f in fs:
                     if re.match(rf'^{pid}(\D.*)?\.mp4$', f):
@@ -1453,7 +1453,9 @@ def etapa_audio(a, indice, pasta, prog):
     for f, p in vids.items():
         dst = os.path.join(pasta, 'video', f)
         if not os.path.exists(dst):
-            shutil.copyfile(p, dst)
+            with open(dst + '.tmp', 'wb') as fo:
+                fo.write(fontes.ler_arquivo(p))
+            os.replace(dst + '.tmp', dst)
     salvar_json(os.path.join(pasta, 'audio', 'catalogo.json'),
                 {'bancos': catalogo, 'videos': vids,
                  'obs': 'qual som toca em qual quadro do golpe esta no logicdata (cifrado); '

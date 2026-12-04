@@ -5,7 +5,9 @@
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const SERVIDOR = LOCAL ? '' : (localStorage.getItem('servidor') || 'http://localhost:8765/');
 const DADOS = SERVIDOR + 'dados/';
+const EXPORTADO = SERVIDOR + 'exportado/';
 const API = SERVIDOR + 'api/';
+const PASTA_JOGO = '/sdcard/Android/data/com.tencent.KiHan';
 const $ = (s) => document.querySelector(s);
 const VELOCIDADES = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 const TELAS = ['telaInicio', 'telaExtrair', 'telaLista', 'telaPersonagem', 'telaOutros', 'telaAjuda'];
@@ -17,6 +19,7 @@ const estado = {
   vel: 1, zoom: 1, ajustado: true, origem: false, suave: false,
   ultimo: 0, acumulado: 0, carregando: 0,
   extraindo: false, timerExt: 0,
+  trabalhando: false, timerTrab: 0, ficha: null, som: null,
 };
 
 // ------------------------------------------------------------ utilidades
@@ -50,7 +53,7 @@ function mostrar(tela, titulo, navAtivo) {
   $('#voltar').hidden = tela !== 'telaPersonagem';
   $('#titulo').textContent = titulo;
   document.querySelectorAll('#navInferior a').forEach((a) => a.classList.toggle('ativo', a.dataset.t === navAtivo));
-  if (tela !== 'telaPersonagem') pausar();
+  if (tela !== 'telaPersonagem') { pausar(); pararSom(); }
   window.scrollTo(0, 0);
 }
 
@@ -70,6 +73,37 @@ async function atualizarStatus() {
   $('#stLivre').textContent = s.livre_gb + ' GB';
   $('#stGerado').textContent = s.gerado ? `Última extração: ${s.gerado}` : 'Nada extraído ainda. Vá em Extrair.';
   if (s.extraindo && !estado.extraindo) acompanharExtracao();
+  if (s.trabalhando && !estado.trabalhando) acompanharTrabalho();
+  desenharPonte(s.ponte);
+  desenharInventario(s.inventario);
+}
+
+// ------------------------------------------------------------ Shizuku / ADB (pasta Android/data)
+function desenharPonte(p) {
+  const c = $('#cartaoPonte');
+  c.hidden = false;
+  if (!p) {
+    c.className = 'cartao';
+    $('#ponteTitulo').textContent = 'Pasta do jogo: testando o Shizuku…';
+    $('#ponteTxt').textContent = '';
+    return;
+  }
+  if (p.disponivel) {
+    c.className = 'cartao ok';
+    $('#ponteTitulo').textContent = `Pasta do jogo liberada (${p.modo === 'adb' ? 'ADB' : 'Shizuku'}) ✓`;
+    $('#ponteTxt').textContent = 'Os ninjas baixados pelo jogo são lidos direto, sem copiar. Em Extrair, use “+ Pasta do jogo”.';
+  } else {
+    c.className = 'cartao alerta';
+    $('#ponteTitulo').textContent = 'Pasta do jogo bloqueada';
+    $('#ponteTxt').textContent = p.rish_instalado
+      ? 'O Shizuku não respondeu. Abra o app Shizuku e confira se ele está em execução e se o Termux tem permissão.'
+      : 'Para ler os ninjas baixados pelo jogo sem copiar nada, configure o Shizuku (veja a Ajuda).';
+  }
+}
+
+async function testarPonte() {
+  $('#ponteTitulo').textContent = 'Testando…';
+  try { desenharPonte(await json(API + 'ponte?testar=1')); } catch (e) { aviso('Sem conexão com o Termux.'); }
 }
 
 function marcarOnline(on) {
@@ -106,10 +140,19 @@ function desenharFontes() {
   if (!l.length) ul.innerHTML = '<li><span class="dica">Nenhuma. Adicione uma pasta ou APK.</span></li>';
   l.forEach((f, i) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span>${f.toLowerCase().endsWith('.apk') ? '📦' : '📁'} ${esc(f)}</span><button class="icone" aria-label="Remover">✕</button>`;
+    const icone = f.toLowerCase().endsWith('.apk') ? '📦' : (f.startsWith('/sdcard/Android/') ? '🔓' : '📁');
+    li.innerHTML = `<span>${icone} ${esc(f)}</span><button class="icone" aria-label="Remover">✕</button>`;
     li.querySelector('button').onclick = () => { const n = fontes(); n.splice(i, 1); salvarFontes(n); };
     ul.appendChild(li);
   });
+}
+
+function adicionarPastaJogo() {
+  const l = fontes();
+  if (!l.includes(PASTA_JOGO)) l.push(PASTA_JOGO);
+  salvarFontes(l);
+  const p = estado.status && estado.status.ponte;
+  aviso(p && p.disponivel ? 'Pasta do jogo adicionada.' : 'Adicionada. Ela só funciona com o Shizuku ligado (veja a Ajuda).', 5000);
 }
 
 async function comecarExtracao() {
@@ -198,6 +241,7 @@ async function navegarPara(caminho) {
   $('#navSubir').onclick = () => r.pai && navegarPara(r.pai);
   $('#navErro').hidden = !r.erro;
   $('#navErro').textContent = r.erro || '';
+  $('#navUsar').disabled = !!r.erro;
   const ul = $('#navItens');
   ul.innerHTML = '';
   if (!r.erro && !r.itens.length) ul.innerHTML = '<li class="dica">Pasta vazia (sem subpastas nem APKs).</li>';
@@ -263,6 +307,8 @@ function desenharLista() {
 async function abrirPersonagem(pid) {
   mostrar('telaPersonagem', rotulo(pid), 'personagens');
   estado.atual = pid;
+  estado.ficha = null;
+  pararSom();
   $('#pid').textContent = 'ID: ' + pid;
   $('#nomeEdit').value = nomeDe(pid);
   try {
@@ -297,7 +343,10 @@ function trocarAba(aba) {
   document.querySelectorAll('.abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === aba));
   $('#abaAnim').hidden = aba !== 'anim';
   $('#abaImgs').hidden = aba !== 'imgs';
+  $('#abaFicha').hidden = aba !== 'ficha';
   if (aba === 'anim') redimensionar(); else pausar();
+  if (aba === 'ficha') desenharFicha(estado.atual);
+  else pararSom();
 }
 
 function desenharImagens() {
@@ -603,6 +652,245 @@ function desenharOutros() {
   if (lista.length > 300) box.insertAdjacentHTML('beforeend', '<p class="dica">Mostrando 300 pastas. Use o filtro.</p>');
 }
 
+// ------------------------------------------------------------ inventário e tarefas longas
+function desenharInventario(inv) {
+  if (!inv) return;
+  const el = $('#invStatus');
+  if (inv.pronto) {
+    el.className = 'ok-txt';
+    el.textContent = '✓ Inventário pronto. Abra um personagem e toque na aba Ficha.';
+    $('#btnInventario').textContent = 'Atualizar inventário';
+  } else {
+    el.className = 'dica';
+    el.textContent = inv.bundles ? 'Inventário pela metade: toque para continuar de onde parou.' : 'Inventário ainda não preparado.';
+    $('#btnInventario').textContent = 'Preparar inventário';
+  }
+}
+
+async function prepararInventario() {
+  if (!estado.online) { aviso('Ligue o naruto-hub no Termux primeiro.'); return; }
+  const f = fontes();
+  if (!f.length) { aviso('Adicione as fontes no passo 1.'); return; }
+  if (!confirm('Catalogar o jogo inteiro? Demora algumas horas e usa bastante a bateria (deixe carregando). Pode parar e continuar depois.')) return;
+  try { await post('inventario', { entradas: f, processos: +$('#opProc').value || 3 }); } catch (e) { aviso('Não consegui começar: ' + e.message, 7000); return; }
+  $('#tbFim').hidden = true;
+  acompanharTrabalho();
+}
+
+async function gerarFicha(pid, refazer) {
+  try { await post('exportar', { id: pid, refazer: !!refazer }); } catch (e) { aviso(e.message, 6000); return; }
+  acompanharTrabalho();
+}
+
+function acompanharTrabalho() {
+  estado.trabalhando = true;
+  clearTimeout(estado.timerTrab);
+  const ciclo = async () => {
+    let t;
+    try { t = await json(API + 'trabalho'); } catch (err) { estado.timerTrab = setTimeout(ciclo, 3000); return; }
+    desenharTrabalho(t);
+    if (t.rodando) estado.timerTrab = setTimeout(ciclo, 1500);
+    else terminouTrabalho(t);
+  };
+  ciclo();
+}
+
+function textoTrabalho(t) {
+  const passo = t.passos > 1 ? `Passo ${t.passo} de ${t.passos}: ` : '';
+  const conta = t.total ? `${t.feito} de ${t.total} (${t.pct}%)${t.faltam ? ' · faltam ~' + t.faltam : ''}` : (t.etapa || '');
+  return { titulo: passo + (t.rotulo || 'Trabalhando…'), conta };
+}
+
+function desenharTrabalho(t) {
+  const rodando = !!t.rodando;
+  $('#btnInventario').disabled = rodando;
+  $('#btnPararTrab').hidden = !rodando;
+  $('#tbProgresso').hidden = !rodando;
+  const { titulo, conta } = textoTrabalho(t);
+  $('#tbEtapa b').textContent = titulo;
+  $('#tbBarra').style.width = (t.pct || 0) + '%';
+  $('#tbTxt').textContent = conta;
+  const log = $('#tbLog');
+  log.textContent = (t.log || []).join('\n');
+  log.scrollTop = log.scrollHeight;
+  const fp = $('#fichaProgresso');
+  if (fp && t.tipo === 'exportar' && t.id === estado.atual) {
+    fp.hidden = !rodando;
+    fp.querySelector('b').textContent = conta || titulo;
+    fp.querySelector('.barra div').style.width = (t.pct || 0) + '%';
+    fp.querySelector('pre').textContent = (t.log || []).slice(-8).join('\n');
+  }
+}
+
+function terminouTrabalho(t) {
+  const estava = estado.trabalhando;
+  estado.trabalhando = false;
+  desenharTrabalho(t);
+  if (!estava || t.inicio === undefined) return;
+  if (t.tipo === 'inventario') {
+    const fim = $('#tbFim');
+    fim.hidden = false;
+    fim.className = 'cartao ' + (t.erro ? 'alerta' : 'ok');
+    fim.innerHTML = t.parado ? '<b>Parado.</b><p>Na próxima vez ele continua de onde parou.</p>'
+      : t.erro ? `<b>Deu erro.</b><p>${esc(t.erro)}</p>` : '<b>Inventário pronto!</b><p>Abra um personagem e toque na aba <b>Ficha</b>.</p>';
+  } else if (t.tipo === 'exportar') {
+    if (t.erro && !t.parado) aviso('A ficha terminou com erro. Veja o registro em Extrair → 4.', 7000);
+    if (t.id === estado.atual && !$('#abaFicha').hidden) desenharFicha(t.id, true);
+  }
+  atualizarStatus();
+}
+
+// ------------------------------------------------------------ ficha completa
+const ROTULOS = {
+  dmg_rate: 'Dano', stiff_rate: 'Rigidez', hurt_aid: 'Reação', powerX: 'Força X', powerY: 'Força Y', powerZ: 'Força Z',
+  attackDX: 'Alcance X', attackDY: 'Alcance Y', attackDZ: 'Alcance Z', cd: 'Recarga',
+};
+const rotuloCampo = (k) => ROTULOS[k] ? `${ROTULOS[k]} (${k})` : k;
+const expUrl = (pid, arq) => `${EXPORTADO}${encodeURIComponent(pid)}/${arq.split('/').map(encodeURIComponent).join('/')}`;
+const escalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
+const fmtValor = (v) => typeof v === 'number' && !Number.isInteger(v) ? String(+v.toFixed(4)) : String(v);
+
+function pararSom() {
+  if (estado.som) { estado.som.pause(); estado.som = null; }
+  document.querySelectorAll('.som.tocando').forEach((b) => b.classList.remove('tocando'));
+}
+
+async function desenharFicha(pid, forcar) {
+  const box = $('#fichaConteudo');
+  if (!pid) return;
+  if (estado.ficha && estado.ficha.id === pid && !forcar) return;
+  box.innerHTML = '<p class="dica">Carregando…</p>';
+  let f;
+  try { f = await json(API + 'ficha?id=' + encodeURIComponent(pid)); } catch (e) {
+    box.innerHTML = '<p class="dica">Sem conexão com o Termux.</p>'; return;
+  }
+  if (pid !== estado.atual) return;
+  estado.ficha = f;
+  const progresso = `<div id="fichaProgresso" class="cartao" hidden><b>Gerando…</b><div class="barra"><div></div></div><pre class="mini-log"></pre></div>`;
+  if (!f.existe) {
+    const pronto = f.inventario && f.inventario.pronto;
+    box.innerHTML = `<div class="cartao">
+      <b>Ficha completa ainda não gerada</b>
+      <p class="dica">Ela traz as habilidades (nome, descrição, recarga e golpes com dano), os sons e o vídeo do especial deste ninja.</p>
+      ${pronto ? '<button class="grande-txt" id="btnGerarFicha">Gerar ficha</button><p class="dica">Leva de alguns segundos a poucos minutos.</p>'
+        : '<p>Antes, prepare o inventário uma vez em <a href="#extrair">Extrair → 4. Ficha completa</a>.</p>'}
+    </div>${progresso}`;
+    if (pronto) $('#btnGerarFicha').onclick = () => gerarFicha(pid);
+    if (estado.trabalhando) acompanharTrabalho();
+    return;
+  }
+  const partes = [];
+  const nFaltam = Object.keys(f.faltando || {}).length;
+  if (nFaltam) {
+    partes.push(`<div class="cartao alerta"><b>Faltam ${nFaltam} pacote(s) de imagens deste ninja</b>
+      <p>O jogo só baixa esses arquivos quando o ninja é usado, então algumas animações podem sair incompletas. Use este ninja uma vez no jogo (no modo treino, por exemplo) e toque em <b>Gerar de novo</b>.</p></div>`);
+  }
+  partes.push('<div id="fichaDados"><p class="dica">Carregando dados…</p></div>');
+  if (f.videos.length) {
+    partes.push('<h3>Vídeos</h3>' + f.videos.map((v) =>
+      `<div class="video"><video controls playsinline preload="metadata" src="${expUrl(pid, v)}"></video><small>${esc(v.split('/').pop())}</small></div>`).join(''));
+  }
+  partes.push('<div id="fichaSons"></div>');
+  const extras = [];
+  if (f.atores.length) extras.push(`${f.atores.reduce((s, a) => s + a.clips, 0)} animações com tempo exato`);
+  if (f.efeitos) extras.push(`${f.efeitos} efeitos`);
+  partes.push(`<div class="cartao"><p class="dica">${extras.join(' · ') || 'Ficha gerada.'}. Os arquivos para o Godot ficam em <code>exportado/${esc(pid)}</code> no Termux.</p>
+    <button class="texto" id="btnRefazerFicha">Gerar de novo</button></div>`);
+  partes.push(progresso);
+  box.innerHTML = partes.join('');
+  $('#btnRefazerFicha').onclick = () => { if (confirm('Gerar a ficha de novo?')) gerarFicha(pid, true); };
+  if (estado.trabalhando) acompanharTrabalho();
+  if (f.ninja) carregarDadosNinja(pid, f.ninja); else $('#fichaDados').innerHTML = '';
+  if (f.catalogo) carregarSons(pid, f.catalogo);
+}
+
+function tabelaCampos(obj) {
+  const linhas = Object.entries(obj).filter(([, v]) => escalar(v) && v !== '');
+  if (!linhas.length) return '';
+  return '<table class="campos">' + linhas.map(([k, v]) => `<tr><th>${esc(rotuloCampo(k))}</th><td>${esc(fmtValor(v))}</td></tr>`).join('') + '</table>';
+}
+
+function tabelaGolpes(golpes) {
+  if (!golpes || !golpes.length) return '';
+  const chaves = [];
+  const prioridade = Object.keys(ROTULOS);
+  for (const g of golpes) for (const k of Object.keys(g)) if (escalar(g[k]) && !chaves.includes(k)) chaves.push(k);
+  chaves.sort((a, b) => (prioridade.indexOf(a) + 1 || 99) - (prioridade.indexOf(b) + 1 || 99));
+  const cab = '<tr><th>#</th>' + chaves.map((k) => `<th>${esc(ROTULOS[k] || k)}</th>`).join('') + '</tr>';
+  const corpo = golpes.map((g, i) => `<tr><td>${i + 1}</td>` + chaves.map((k) => `<td>${g[k] === undefined ? '' : esc(fmtValor(g[k]))}</td>`).join('') + '</tr>').join('');
+  return `<div class="rolagem"><table class="golpes">${cab}${corpo}</table></div>`;
+}
+
+async function carregarDadosNinja(pid, arq) {
+  const box = $('#fichaDados');
+  let d;
+  try { d = await json(expUrl(pid, arq)); } catch (e) { box.innerHTML = '<p class="dica">Não consegui ler os dados.</p>'; return; }
+  if (pid !== estado.atual) return;
+  const ficha = (d.ficha || [])[0] || {};
+  const partes = [];
+  if (ficha.name) partes.push(`<p class="nome-ninja">${esc(ficha.name)}</p>`);
+  if (Object.keys(ficha).length) partes.push(`<details class="cartao"><summary>Atributos do ninja</summary>${tabelaCampos(ficha)}</details>`);
+  const habs = d.habilidades || [];
+  partes.push(`<h3>Habilidades (${habs.length})</h3>`);
+  if (!habs.length) partes.push('<p class="dica">Nenhuma habilidade encontrada nas tabelas.</p>');
+  for (const h of habs) {
+    const titulo = h.name || `Habilidade ${h._chave}`;
+    const golpes = h.golpes || [];
+    const resumo = [h.cd !== undefined ? `recarga ${fmtValor(h.cd)}` : '', golpes.length ? `${golpes.length} golpe(s)` : '', `ID ${h._chave}`].filter(Boolean).join(' · ');
+    const descr = [h.des, h.des2].filter((x) => x && typeof x === 'string').map((x) => `<p>${esc(x)}</p>`).join('');
+    const outros = Object.fromEntries(Object.entries(h).filter(([k]) => !['name', 'des', 'des2', 'golpes', '_chave'].includes(k)));
+    partes.push(`<details class="habilidade"><summary><b>${esc(titulo)}</b><small>${esc(resumo)}</small></summary>
+      ${descr}${tabelaGolpes(golpes)}
+      <details class="mais"><summary>Todos os campos</summary>${tabelaCampos(outros)}</details></details>`);
+  }
+  partes.push('<p class="dica">Os números são os valores das tabelas do jogo, sem conversão. Quadros de acerto e hitboxes ainda não estão disponíveis (ficam num arquivo cifrado).</p>');
+  box.innerHTML = partes.join('');
+}
+
+async function carregarSons(pid, arq) {
+  const box = $('#fichaSons');
+  let c;
+  try { c = await json(expUrl(pid, arq)); } catch (e) { return; }
+  if (pid !== estado.atual) return;
+  const sons = [];
+  for (const [banco, b] of Object.entries(c.bancos || {})) {
+    for (const s of b.amostras || []) if (s.arquivo) sons.push({ ...s, banco });
+  }
+  if (!sons.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h3>Sons (${sons.length})</h3>
+    <input id="buscaSons" type="search" placeholder="Filtrar sons (ex.: atk, skill, VO)…" autocomplete="off">
+    <ul id="listaSons" class="sons"></ul>`;
+  const desenhar = () => {
+    const termo = $('#buscaSons').value.trim().toLowerCase();
+    const lista = sons.filter((s) => !termo || s.nome.toLowerCase().includes(termo));
+    const ul = $('#listaSons');
+    ul.innerHTML = '';
+    for (const s of lista.slice(0, 25)) {
+      const li = document.createElement('li');
+      li.innerHTML = `<button class="icone som" aria-label="Tocar">▶</button><span><b></b><small></small></span><a class="icone" download aria-label="Baixar">⬇</a>`;
+      li.querySelector('b').textContent = s.nome;
+      li.querySelector('small').textContent = `${s.duracao_s ?? '?'} s · ${s.banco}`;
+      const src = expUrl(pid, s.arquivo);
+      li.querySelector('a').href = src;
+      li.querySelector('a').download = s.arquivo.split('/').pop();
+      const btn = li.querySelector('button');
+      btn.onclick = () => {
+        const tocandoEste = btn.classList.contains('tocando');
+        pararSom();
+        if (tocandoEste) return;
+        estado.som = new Audio(src);
+        btn.classList.add('tocando');
+        estado.som.onended = () => btn.classList.remove('tocando');
+        estado.som.play().catch(() => { btn.classList.remove('tocando'); aviso('Não consegui tocar este som.'); });
+      };
+      ul.appendChild(li);
+    }
+    if (lista.length > 25) ul.insertAdjacentHTML('beforeend', `<li class="dica">Mostrando 25 de ${lista.length}. Use o filtro.</li>`);
+  };
+  $('#buscaSons').oninput = desenhar;
+  desenhar();
+}
+
 // ------------------------------------------------------------ nomes
 let salvarTimer = 0;
 function salvarNome() {
@@ -641,6 +929,10 @@ $('#nomeEdit').oninput = salvarNome;
 $('#btnExtrair').onclick = comecarExtracao;
 $('#btnParar').onclick = async () => { if (confirm('Parar a extração? O que já foi feito fica salvo.')) { try { await post('extrair/parar'); } catch (e) { aviso(e.message); } } };
 $('#btnAddFonte').onclick = () => abrirNavegador();
+$('#btnAddJogo').onclick = adicionarPastaJogo;
+$('#btnTestarPonte').onclick = testarPonte;
+$('#btnInventario').onclick = prepararInventario;
+$('#btnPararTrab').onclick = async () => { if (confirm('Parar? O que já foi feito fica salvo e continua na próxima vez.')) { try { await post('trabalho/parar'); } catch (e) { aviso(e.message); } } };
 $('#navFechar').onclick = () => { $('#navegador').hidden = true; };
 $('#navUsar').onclick = () => adicionarFonte(navAtual);
 document.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => navegarPara(b.dataset.ir); });
