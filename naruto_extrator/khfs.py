@@ -81,3 +81,60 @@ def to_unityfs(data: bytes) -> bytes:
     tail = struct.pack(">III", len(info), len(info), 0x40)  # 0x40 = blocos+diretorio juntos
     total = len(head) + 8 + len(tail) + len(info) + len(body)
     return head + struct.pack(">Q", total) + tail + info + body
+
+
+def _cstr(d, o):
+    e = d.index(b"\0", o)
+    return d[o:e].decode("utf-8", "replace"), e + 1
+
+
+def nomes_internos(data: bytes):
+    """Nomes dos arquivos internos do bundle (ex.: 'CAB-<hash>', 'CAB-<hash>.resS').
+    So le o cabecalho e o indice: basta passar o comeco do arquivo (tamanho_cabecalho())."""
+    magic, v = kh_version(data)
+    if magic is not None:
+        L = len(magic)
+        clen, plen, flags = struct.unpack(">III", data[L + 31:L + 43])
+        start = L + 43 + (12 if v == 0 else 11)
+        info = decrypt_blocks_info(data[start:start + clen], v)
+    elif data.startswith(b"UnityFS\0"):
+        o = 8
+        ver, = struct.unpack(">I", data[o:o + 4])
+        _, o = _cstr(data, o + 4)
+        _, o = _cstr(data, o)
+        o += 8
+        clen, plen, flags = struct.unpack(">III", data[o:o + 12])
+        o += 12
+        if ver >= 7:
+            o = (o + 15) // 16 * 16
+        if flags & 0x80:
+            raise ValueError("indice no fim do arquivo")
+        info = data[o:o + clen]
+    else:
+        raise ValueError("nao e AssetBundle")
+    comp = flags & 0x3F
+    if comp in (2, 3):
+        info = lz4.block.decompress(info, uncompressed_size=plen)
+    elif comp != 0:
+        raise ValueError(f"compressao do indice desconhecida: {comp}")
+    o = 16
+    nb, = struct.unpack(">i", info[o:o + 4])
+    o += 4 + nb * 10
+    nn, = struct.unpack(">i", info[o:o + 4])
+    o += 4
+    nomes = []
+    for _ in range(nn):
+        o += 20
+        n, o = _cstr(info, o)
+        nomes.append(n)
+    return nomes
+
+
+def tamanho_cabecalho(data: bytes) -> int:
+    """Quantos bytes do comeco do arquivo bastam para nomes_internos()."""
+    magic, v = kh_version(data)
+    if magic is not None:
+        L = len(magic)
+        clen = struct.unpack(">I", data[L + 31:L + 35])[0]
+        return L + 43 + (12 if v == 0 else 11) + clen
+    return 4096

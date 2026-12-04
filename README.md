@@ -96,11 +96,24 @@ Duas formas de abrir (as duas precisam do `naruto-hub` rodando no Termux, que é
 - Visualizador de imagens com zoom e arraste
 - Funciona como app instalado (PWA)
 
+## Exportar um ninja para o Godot 4
+
+```sh
+naruto-inventario tudo      # uma vez: lê todos os bundles (demora horas; retoma se fechar)
+naruto-inventario metadados # uma vez: decifra o metadata e extrai os schemas das tabelas
+naruto-inventario cabs      # uma vez: mapa de dependências entre bundles (minutos)
+naruto-exportar 90003       # exporta o Sasuke para exportado/90003/
+```
+
+Tudo é somente leitura nos arquivos do jogo. O resultado (sprites, cena `.tscn` com todas as animações,
+ficha e golpes, efeitos, sons e vídeo) está descrito em `exportado/<ID>/LEIAME.md`.
+Os limites conhecidos estão em `inventario/RELATORIO.md`.
+
 ## Como funciona (detalhes técnicos)
 
 - O jogo usa **Unity 2021.3.16f1** (IL2CPP).
 - Os AssetBundles usam assinaturas modificadas: `UnityKHFS`, `UnityKHNFS`, `UnityKH1FS`. Só o índice (*blocksInfo*) é embaralhado; os blocos de dados são LZ4 normais. `naruto_extrator/khfs.py` desfaz o embaralhamento e converte para `UnityFS` padrão, que o [UnityPy](https://github.com/K0lb3/UnityPy) lê. O algoritmo foi baseado no [AssetStudioMobile](https://github.com/0d00dff/AssetStudioMobile).
-- Os ninjas 2D ficam em `assets/player/<ID>/sequencepack/`. Cada quadro é um `Sprite` chamado `<animação>_<NNNN>[B|C]`. `B` e `C` são pedaços do mesmo quadro, que o extrator monta usando o *pivot* de cada pedaço. Os saltos na numeração (`0002`, `0006`…) indicam quanto tempo cada quadro fica na tela.
+- Os ninjas 2D ficam em `assets/player/<ID>/sequencepack/`. Cada quadro é um `Sprite` chamado `<animação>_<NNNN>[B|C]`. `B` e `C` são pedaços do mesmo quadro, que o extrator monta usando o *pivot* de cada pedaço. A ordem e o tempo de cada quadro **não** vêm da numeração: ficam nos `AnimationClip` do prefab do ator (`assets/resources/actor/<ID>_p.prefab`, 30 fps, curva de sprite no `SpriteRenderer`). O deslocamento do corpo já vem no pivô de cada quadro.
 
 ## Estrutura do código
 
@@ -108,6 +121,8 @@ Duas formas de abrir (as duas precisam do `naruto-hub` rodando no Termux, que é
 naruto_extrator/khfs.py      decodificador dos bundles UnityKH*FS
 naruto_extrator/fontes.py    lê bundles direto do APK (sem descompactar) ou de pastas
 naruto_extrator/extrair.py   extrator (comando naruto-extrair)
+naruto_extrator/inventario.py inventário técnico (comando naruto-inventario)
+naruto_extrator/exportar.py  exportador de um ninja para o Godot 4 (comando naruto-exportar)
 naruto_extrator/servidor.py  servidor do hub + API do extrator (comando naruto-hub)
 docs/                        app Shinobi Hub (PWA), publicado no GitHub Pages
 instalar.sh                  instalador

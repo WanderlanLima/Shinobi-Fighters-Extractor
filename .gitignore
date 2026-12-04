@@ -6,3 +6,6 @@ tools/
 *.assetbundle
 sprites/
 .cache/
+inventario/
+exportado/
+*_log.txt
