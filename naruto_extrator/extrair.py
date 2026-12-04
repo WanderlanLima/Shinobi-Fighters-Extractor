@@ -100,6 +100,47 @@ def _indexar_um(item):
         return ref, {'assin': assin, 'erro': repr(e)[:200]}
 
 
+INVENTARIO_PADRAO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'inventario')
+
+
+def chave_bundle(ref, tam):
+    """Identifica o mesmo bundle lido de lugares diferentes (copia em Download ou pasta original)."""
+    if ref.startswith('arq::'):
+        p = ref[5:]
+        i = p.find('/com.tencent.KiHan/')
+        return ('arq', p[i:] if i >= 0 else p, tam)
+    _, apk, membro = ref.split('::', 2)
+    return ('apk', os.path.basename(apk), membro, tam)
+
+
+def sem_repetidos(refs):
+    """Se o mesmo bundle aparece na copia e na pasta original, fica so um (o mais rapido de ler)."""
+    from . import ponte
+    vistos, unicos = set(), []
+    for r in sorted(refs, key=lambda x: ponte.restrito(x[0].split('::', 1)[1].split('::')[0])):
+        k = chave_bundle(r[0], r[1])
+        if k not in vistos:
+            vistos.add(k)
+            unicos.append(r)
+    return unicos
+
+
+def do_inventario(pasta=INVENTARIO_PADRAO):
+    """{chave_bundle: caminhos} do inventario (naruto-inventario), se ja foi feito."""
+    jl = os.path.join(pasta, 'bundles.jsonl')
+    res = {}
+    if not os.path.exists(jl):
+        return res
+    for linha in open(jl, encoding='utf-8'):
+        try:
+            r = json.loads(linha)
+        except ValueError:
+            continue
+        if 'erro' not in r and 'container' in r:
+            res[chave_bundle(r['ref'], r.get('tamanho'))] = r['container']
+    return res
+
+
 def montar_indice(refs, cache_path, processos):
     cache = {}
     if os.path.exists(cache_path):
@@ -111,6 +152,20 @@ def montar_indice(refs, cache_path, processos):
             pass
     faltam = [(r, a) for r, _, a in refs if cache.get(r, {}).get('assin') != a]
     novo = {r: cache[r] for r, _, a in refs if r in cache and cache[r].get('assin') == a}
+    if faltam:
+        inv = do_inventario()
+        if inv:
+            tam = {r: t for r, t, _ in refs}
+            achados = 0
+            for r, a in faltam:
+                paths = inv.get(chave_bundle(r, tam[r]))
+                if paths is not None:
+                    novo[r] = {'assin': a, 'paths': paths}
+                    achados += 1
+            if achados:
+                print(f'Usando o inventario ja feito: {achados} bundles nao precisam ser abertos de novo.')
+                faltam = [(r, a) for r, a in faltam if r not in novo]
+                _salvar_indice(cache_path, novo)
     if faltam:
         print(f'Etapa 1/2: abrindo e catalogando {len(faltam)} bundles (so na primeira vez)...')
         prog = Progresso(len(faltam), 'indexando')
@@ -381,7 +436,7 @@ def main():
         return 1
 
     print('Procurando arquivos do jogo em:', ', '.join(entradas))
-    refs = fontes.listar(entradas)
+    refs = sem_repetidos(fontes.listar(entradas))
     if not refs:
         print('Nenhum APK ou bundle encontrado.')
         return 1

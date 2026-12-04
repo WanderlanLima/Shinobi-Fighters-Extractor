@@ -146,7 +146,11 @@ class Extracao(Tarefa):
         with self.lock:
             entradas = [str(e) for e in (op.get('entradas') or [ENTRADA_PADRAO]) if str(e).strip()]
             p = info_ponte()
-            if p and p.get('disponivel') and PASTA_JOGO not in entradas:
+            copia = '/sdcard/Download/jogo_baixado'
+            tem_jogo = any(e.startswith((copia, PASTA_JOGO)) for e in entradas)
+            if not tem_jogo and os.path.isdir(copia):
+                entradas.append(copia)  # copia ja feita: mais rapida de ler que pelo Shizuku
+            elif not tem_jogo and p and p.get('disponivel'):
                 entradas.append(PASTA_JOGO)  # Shizuku ligado: inclui os ninjas baixados pelo jogo
             if not (p and p.get('disponivel')):
                 fora = [e for e in entradas if ponte.restrito(fontes.real(e))]
