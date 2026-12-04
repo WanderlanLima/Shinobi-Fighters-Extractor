@@ -62,8 +62,8 @@ naruto-extrair --ajuda    # mostra todas as opções
 
 O APK traz só alguns ninjas. O jogo baixa o restante para `/sdcard/Android/data/com.tencent.KiHan/`, uma pasta que o Android bloqueia para outros apps. Com o **Shizuku** (ou Shizuku Next) o extrator lê essa pasta **direto, sem copiar** os ~20 GB:
 
-1. Ligue o Shizuku. Nele, toque em **Usar o Shizuku em aplicativos de terminal** → **Exportar arquivos** e escolha `Download/rish`.
-2. No Ubuntu do Termux: `naruto-shizuku` (copia o `rish` e testa; se o Shizuku pedir permissão para o Termux, permita).
+1. Ligue o Shizuku. Salve o APK do Shizuku (ou Shizuku Next) na pasta `Download` com um app extrator de APK. No Shizuku original também dá para usar **Usar o Shizuku em aplicativos de terminal** → **Exportar arquivos** → `Download/rish`.
+2. No Ubuntu do Termux: `naruto-shizuku` (tira o `rish` de dentro do APK, instala e testa; se o Shizuku pedir permissão para o Termux, permita).
 3. No hub, em **Extrair**, toque em **+ Pasta do jogo (Shizuku)**. Pelo terminal:
    ```sh
    naruto-extrair -e /sdcard/Download/jogo -e /sdcard/Android/data/com.tencent.KiHan

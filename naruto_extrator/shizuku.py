@@ -1,7 +1,11 @@
 """naruto-shizuku: prepara o Shizuku para o extrator ler Android/data direto (sem copiar).
 
-Antes, no app Shizuku: "Usar o Shizuku em aplicativos de terminal" > "Exportar arquivos"
-e escolha a pasta Download/rish. Depois rode:  naruto-shizuku
+Precisa de dois arquivos do Shizuku: rish e rish_shizuku.dex. Ha dois jeitos de consegui-los:
+  a) Extrair o APK do Shizuku (ou Shizuku Next) com um app extrator de APK, para a pasta
+     Download. O naruto-shizuku tira os dois arquivos de dentro do APK sozinho.
+  b) No Shizuku original: "Usar o Shizuku em aplicativos de terminal" > "Exportar arquivos"
+     e escolha a pasta Download/rish.
+Depois rode:  naruto-shizuku
 """
 import argparse
 import glob
@@ -9,6 +13,7 @@ import os
 import shutil
 import stat
 import sys
+import zipfile
 
 from . import ponte
 
@@ -22,6 +27,40 @@ def achar_exportados(extra=None):
         if os.path.isfile(os.path.join(p, 'rish')) and os.path.isfile(os.path.join(p, 'rish_shizuku.dex')):
             return p
     return None
+
+
+def achar_apk_shizuku(extra=None):
+    """Procura um APK do Shizuku (qualquer versao/fork) que traga assets/rish e assets/rish_shizuku.dex."""
+    cands = []
+    for base in ([extra] if extra else []) + ['/sdcard/Download', '/sdcard/Documents', '/sdcard']:
+        if base and os.path.isdir(base):
+            cands += glob.glob(os.path.join(base, '*.apk')) + glob.glob(os.path.join(base, '*', '*.apk'))
+    # primeiro os que tem "shizuku" no nome; ignora APKs grandes (o do jogo tem 1,7 GB)
+    cands = sorted(set(cands), key=lambda p: ('shizuku' not in p.lower(), p))
+    for p in cands:
+        try:
+            if os.path.getsize(p) > 150 * 2**20:
+                continue
+            with zipfile.ZipFile(p) as z:
+                nomes = set(z.namelist())
+                if {'assets/rish', 'assets/rish_shizuku.dex'} <= nomes:
+                    return p
+        except (OSError, zipfile.BadZipFile):
+            continue
+    return None
+
+
+def extrair_do_apk(apk):
+    pasta = os.path.join(ponte.PASTA_RISH, '_apk')
+    os.makedirs(pasta, exist_ok=True)
+    with zipfile.ZipFile(apk) as z:
+        for nome in ('rish', 'rish_shizuku.dex'):
+            destino = os.path.join(pasta, nome)
+            if os.path.exists(destino):
+                os.chmod(destino, stat.S_IRUSR | stat.S_IWUSR)
+            with z.open('assets/' + nome) as fi, open(destino, 'wb') as fo:
+                fo.write(fi.read())
+    return pasta
 
 
 def instalar(origem):
@@ -67,13 +106,17 @@ def main():
     a = ap.parse_args()
     if not a.testar:
         origem = achar_exportados(a.de)
+        apk = None if origem else achar_apk_shizuku(a.de)
+        if apk:
+            origem = extrair_do_apk(apk)
+            print(f'Arquivos do Shizuku tirados de {apk}')
         if origem:
             script = instalar(origem)
-            print(f'rish copiado de {origem} para {os.path.dirname(script)}')
+            print(f'rish instalado em {os.path.dirname(script)}')
         elif not any(os.path.isfile(c) for c in ponte.candidatos_rish()):
-            print('Nao achei os arquivos do Shizuku (rish e rish_shizuku.dex).')
-            print('No app Shizuku: "Usar o Shizuku em aplicativos de terminal" > "Exportar arquivos"')
-            print('e escolha a pasta Download/rish. Depois rode  naruto-shizuku  de novo.')
+            print('Nao achei os arquivos do Shizuku.')
+            print('Extraia o APK do Shizuku (ou Shizuku Next) para a pasta Download com um app')
+            print('extrator de APK e rode  naruto-shizuku  de novo.')
             print('\nTestando assim mesmo (pode funcionar pelo ADB)...')
     print('Testando (se o Shizuku pedir permissao para o Termux, toque em Permitir)...')
     return mostrar(ponte.diagnostico())
